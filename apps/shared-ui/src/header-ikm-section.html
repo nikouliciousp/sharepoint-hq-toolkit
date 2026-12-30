@@ -1,0 +1,162 @@
+<div id="hqp-root-header-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-root-header-webpart");
+  if (!container) return;
+
+  /* =========================
+     SET THE LOGO PATHS HERE
+  ========================== */
+  var leftLogo = "/your-site/SiteAssets/left-logo.png";
+  var rightLogo = "/your-site/SiteAssets/right-logo.png";
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  container.innerHTML = `
+    <style>
+      #hqp-root-header-webpart,
+      #hqp-root-header-webpart * {
+        box-sizing: border-box;
+        font-family:"Segoe UI", Arial, sans-serif;
+      }
+
+      #hqp-root-header-webpart {
+        width: 100%;
+      }
+
+      #hqp-root-header-webpart .hqp-root-hero {
+        background:
+          linear-gradient(135deg, rgba(29,53,87,0.96), rgba(39,76,119,0.96)),
+          radial-gradient(circle at top left, rgba(78,168,222,0.20), transparent 40%);
+        color: #fff;
+        border-radius: 10px;
+        border-top: 4px solid #1d3557;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.10);
+        padding: 28px 32px;
+      }
+
+      #hqp-root-header-webpart .hqp-hero-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+
+      #hqp-root-header-webpart .hqp-hero-logo {
+        width: 96px;
+        min-width: 96px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #hqp-root-header-webpart .hqp-hero-logo img {
+        max-width: 100%;
+        max-height: 78px;
+        object-fit: contain;
+        display: block;
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.18));
+      }
+
+      #hqp-root-header-webpart .hqp-hero-center {
+        flex: 1;
+        text-align: center;
+      }
+
+      #hqp-root-header-webpart .hqp-root-title {
+        margin: 0;
+        font-size: 42px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        line-height: 1.1;
+        color: #fff !important;
+      }
+
+      #hqp-root-header-webpart .hqp-root-subtitle {
+        margin: 12px 0 0 0;
+        font-size: 17px;
+        color: dbe7f3;
+        font-weight: 400;
+        line-height: 1.5;
+      }
+
+      @media (max-width: 900px) {
+        #hqp-root-header-webpart .hqp-root-title {
+          font-size: 32px;
+        }
+
+        #hqp-root-header-webpart .hqp-root-subtitle {
+          font-size: 15px;
+        }
+
+        #hqp-root-header-webpart .hqp-hero-logo {
+          width: 78px;
+          min-width: 78px;
+        }
+
+        #hqp-root-header-webpart .hqp-hero-logo img {
+          max-height: 64px;
+        }
+      }
+
+      @media (max-width: 680px) {
+        #hqp-root-header-webpart .hqp-root-hero {
+          padding: 22px 18px;
+        }
+
+        #hqp-root-header-webpart .hqp-hero-inner {
+          flex-direction: column;
+          gap: 16px;
+        }
+
+        #hqp-root-header-webpart .hqp-root-title {
+          font-size: 26px;
+        }
+
+        #hqp-root-header-webpart .hqp-root-subtitle {
+          font-size: 14px;
+        }
+
+        #hqp-root-header-webpart .hqp-hero-logo {
+          width: 70px;
+          min-width: 70px;
+        }
+      }
+
+      #hqp-root-header-webpart a:focus-visible,
+      #hqp-root-header-webpart button:focus-visible,
+      #hqp-root-header-webpart input:focus-visible,
+      #hqp-root-header-webpart select:focus-visible,
+      #hqp-root-header-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+    <div class="hqp-root-hero">
+      <div class="hqp-hero-inner">
+        <div class="hqp-hero-logo">
+          ${leftLogo ? `<img src="${escapeHtml(leftLogo)}" alt="Left logo">` : ""}
+        </div>
+
+        <div class="hqp-hero-center">
+          <h1 class="hqp-root-title">Information & Knowledge Management Section</h1>
+        </div>
+
+        <div class="hqp-hero-logo">
+          ${rightLogo ? `<img src="${escapeHtml(rightLogo)}" alt="Right logo">` : ""}
+        </div>
+      </div>
+    </div>
+  `;
+})();
+</script>

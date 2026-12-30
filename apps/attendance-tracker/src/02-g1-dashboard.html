@@ -1,0 +1,429 @@
+<!-- ============================================================================
+     HQ ATTENDANCE — G1 DASHBOARD
+     Every branch, read across. Strength, absence, readiness, deviations, holidays.
+     The G1 is the only role that can edit a submitted or past day.
+     Requires hq-attendance-core.js in SiteAssets — see the application README.
+     ============================================================================ -->
+<script src="/your-site/SiteAssets/hq-attendance-core.js"></script>
+<div id="hqa-dash-webpart"></div>
+<script>
+(function () {
+  "use strict";
+  var container = document.getElementById("hqa-dash-webpart");
+  if (!container) return;
+
+  if (!window.HQA) {
+    container.innerHTML = '<div style="font-family:Segoe UI, Arial, sans-serif;padding:16px;background:#fff1f2;'
+      + 'border:1px solid #fecaca;border-radius:8px;color:#8b1e1e;font-size:13px;">'
+      + '<b>hq-attendance-core.js did not load.</b><br>Upload it to this site\'s SiteAssets library '
+      + 'and check the path in the first line of this web part.</div>';
+    return;
+  }
+  var H = window.HQA;
+
+  var me = null, week = "", day = "", tab = "manning",
+      roster = [], cells = {}, subs = {}, byBranch = {};
+
+  function styles() {
+    return '<style>'
+      + '#hqa-dash-webpart,#hqa-dash-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqa-dash-webpart{width:100%;color:#1d3557;}'
+      + '#hqa-dash-webpart .hqa-card{background:#fff;padding:22px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}'
+      + '#hqa-dash-webpart .hqa-title{font-size:14px;font-weight:700;margin:0 0 16px;border-left:4px solid #4ea8de;padding-left:10px;text-transform:uppercase;letter-spacing:.5px;}'
+      + '#hqa-dash-webpart .hqa-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}'
+      + '#hqa-dash-webpart .hqa-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;border-bottom:2px solid #e5edf4;padding-bottom:10px;}'
+      + '#hqa-dash-webpart .hqa-tab{border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:6px;padding:7px 14px;font-size:12.5px;font-weight:700;cursor:pointer;}'
+      + '#hqa-dash-webpart .hqa-tab.on{background:#1d3557;color:#fff;border-color:#1d3557;}'
+      + '#hqa-dash-webpart .hqa-btn{border:0;border-radius:6px;padding:8px 15px;font-size:12.5px;font-weight:700;cursor:pointer;background:#1d3557;color:#fff;}'
+      + '#hqa-dash-webpart .hqa-btn:hover{background:#16304b;}'
+      + '#hqa-dash-webpart .hqa-btn-sec{background:#fff;color:#1d3557;border:1px solid #cbd5e1;}'
+      + '#hqa-dash-webpart .hqa-btn-sm{padding:5px 11px;font-size:12px;}'
+      + '#hqa-dash-webpart table{width:100%;border-collapse:collapse;font-size:12.5px;}'
+      + '#hqa-dash-webpart th{background:#f8fafc;text-align:left;padding:8px 9px;border-bottom:2px solid #d9e1ea;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:#475569;}'
+      + '#hqa-dash-webpart th.n,#hqa-dash-webpart td.n{text-align:right;}'
+      + '#hqa-dash-webpart td{padding:7px 9px;border-bottom:1px solid #e5edf4;}'
+      + '#hqa-dash-webpart tr:hover td{background:#f8fafc;}'
+      + '#hqa-dash-webpart tfoot td{font-weight:700;background:#f8fafc;border-top:2px solid #d9e1ea;}'
+      + '#hqa-dash-webpart .hqa-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px;}'
+      + '#hqa-dash-webpart .hqa-k{background:#f8fafc;border:1px solid #e5edf4;border-radius:8px;padding:14px;}'
+      + '#hqa-dash-webpart .hqa-k-v{font-size:26px;font-weight:700;line-height:1.1;}'
+      + '#hqa-dash-webpart .hqa-k-l{font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:#475569;margin-top:4px;}'
+      + '#hqa-dash-webpart .hqa-ok{color:#166534;} #hqa-dash-webpart .hqa-bad{color:#b91c1c;} #hqa-dash-webpart .hqa-warnc{color:#b45309;}'
+      + '#hqa-dash-webpart .hqa-pill{display:inline-block;padding:2px 9px;border-radius:11px;font-size:11px;font-weight:700;}'
+      + '#hqa-dash-webpart .hqa-p-y{background:#dcfce7;color:#166534;} #hqa-dash-webpart .hqa-p-n{background:#fee2e2;color:#991b1b;}'
+      + '#hqa-dash-webpart .hqa-p-l{background:#fef3c7;color:#92400e;}'
+      + '#hqa-dash-webpart .hqa-msg{margin-top:12px;font-size:13px;font-weight:600;min-height:18px;}'
+      + '#hqa-dash-webpart .hqa-msg.err{color:#b91c1c;} #hqa-dash-webpart .hqa-msg.ok{color:#166534;}'
+      + '#hqa-dash-webpart .hqa-warn{background:#fef3c7;border:1px solid #fcd34d;color:#78350f;padding:11px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;}'
+      + '#hqa-dash-webpart .hqa-empty{padding:26px;text-align:center;color:#64748b;font-size:13px;}'
+      + '#hqa-dash-webpart .hqa-f{display:flex;flex-direction:column;gap:6px;}'
+      + '#hqa-dash-webpart .hqa-f label{font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;}'
+      + '#hqa-dash-webpart input,#hqa-dash-webpart select{height:34px;border:1px solid #cbd5e1;border-radius:5px;padding:6px 9px;font-size:12.5px;background:#fff;color:#1f2937;}'
+      + '#hqa-dash-webpart a:focus-visible,#hqa-dash-webpart button:focus-visible,'
+      + '#hqa-dash-webpart input:focus-visible,#hqa-dash-webpart select:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '</style>';
+  }
+
+  function msg(t, k) {
+    var el = container.querySelector("#hqa-msg");
+    if (el) { el.innerHTML = t || ""; el.className = "hqa-msg" + (k ? " " + k : ""); }
+  }
+
+  /* ── load: one query for the whole headquarters, one week ──────────────── */
+  function loadAll() {
+    var ds = H.weekDates(week);
+    return H.getAll(H.listUrl("roster") + "/items?$select=Id,Title,Branch,Rank,FirstName,Surname,Nation," +
+                    "PeStatus,EffFrom,EffTo,ChangeReason&$filter=IsActive eq 1&$orderby=Branch,Surname&$top=5000")
+      .then(function (rows) {
+        roster = rows.map(H.rosterRowToPerson);
+        byBranch = {};
+        roster.forEach(function (p) { (byBranch[p.branch] = byBranch[p.branch] || []).push(p); });
+        return H.getAll(H.listUrl("week") + "/items?$select=Id,PersonId,Branch,WeekISO," +
+          "D1Planned,D2Planned,D3Planned,D4Planned,D5Planned,D6Planned,D7Planned," +
+          "D1Actual,D2Actual,D3Actual,D4Actual,D5Actual,D6Actual,D7Actual," +
+          "D1Remarks,D2Remarks,D3Remarks,D4Remarks,D5Remarks,D6Remarks,D7Remarks" +
+          "&$filter=WeekISO eq '" + H.odataStr(week) + "'&$top=5000");
+      })
+      .then(function (rows) {
+        cells = {};
+        rows.forEach(function (r) { cells[r.PersonId] = H.rowToCells(r, week); });
+        roster.forEach(function (p) { if (!cells[p.id]) cells[p.id] = {}; });
+        if (!ds.length) return [];
+        return H.getAll(H.listUrl("submission") + "/items?$select=Id,Branch,ReportDate,Status,SubmittedBy,SubmittedAt" +
+                        "&$filter=ReportDate ge '" + ds[0].iso + "' and ReportDate le '" + ds[6].iso + "'&$top=5000");
+      })
+      .then(function (rows) {
+        subs = {};
+        rows.forEach(function (r) {
+          var d = String(r.ReportDate).slice(0, 10);
+          (subs[d] = subs[d] || {})[r.Branch] = { id: r.Id, status: r.Status || "OPEN",
+                                                  by: r.SubmittedBy || "", at: r.SubmittedAt || "" };
+        });
+      });
+  }
+
+  /* ── views ─────────────────────────────────────────────────────────────── */
+  function viewManning() {
+    var R = H.ref();
+    var rows = R.branches.filter(function (b) { return b.counts_in_top !== false; });
+    var tot = { auth: 0, posted: 0, attached: 0, aug: 0, out: 0 };
+    var h = '<table><thead><tr><th>Branch</th><th>Pillar</th><th class="n">Posted</th><th class="n">Attached</th>'
+          + '<th class="n">Augmentee</th><th class="n">Out of ToP</th><th class="n">Current PE</th></tr></thead><tbody>';
+    rows.forEach(function (b) {
+      var s = H.strength(byBranch[b.code] || [], 0);
+      tot.posted += s.posted; tot.attached += s.attached; tot.aug += s.augmentee; tot.out += s.outOfTop;
+      h += '<tr><td><b>' + H.esc(b.code) + '</b></td><td style="color:#64748b;">' + H.esc(b.pillar || "") + '</td>'
+        + '<td class="n">' + s.posted + '</td><td class="n">' + s.attached + '</td>'
+        + '<td class="n">' + s.augmentee + '</td>'
+        + '<td class="n"' + (s.outOfTop ? ' style="color:#b45309;font-weight:700;"' : '') + '>' + s.outOfTop + '</td>'
+        + '<td class="n"><b>' + s.currentPE + '</b></td></tr>';
+    });
+    h += '</tbody><tfoot><tr><td colspan="2">TOTAL</td><td class="n">' + tot.posted + '</td><td class="n">' + tot.attached
+      + '</td><td class="n">' + tot.aug + '</td><td class="n">' + tot.out + '</td>'
+      + '<td class="n">' + (tot.posted + tot.attached) + '</td></tr></tfoot></table>';
+    return kpis([
+      { v: tot.posted + tot.attached, l: "Current PE" },
+      { v: tot.aug, l: "Augmentees" },
+      { v: tot.out, l: "Out of ToP", c: tot.out ? "hqa-warnc" : "" },
+      { v: roster.length, l: "On roster" }
+    ]) + h;
+  }
+
+  function viewAbsence() {
+    var ds = H.weekDates(week);
+    var h = '<table><thead><tr><th>Branch</th>';
+    ds.forEach(function (d) { h += '<th class="n">' + d.label + '<br><span style="font-weight:400;font-size:10px;">' + d.iso.slice(5) + '</span></th>'; });
+    h += '</tr></thead><tbody>';
+    var totals = ds.map(function () { return { present: 0, absent: 0 }; });
+    H.ref().branches.forEach(function (b) {
+      var people = byBranch[b.code] || [];
+      if (!people.length) return;
+      h += '<tr><td><b>' + H.esc(b.code) + '</b></td>';
+      ds.forEach(function (d, i) {
+        var t = H.dayTally(people, cells, d.iso);
+        totals[i].present += t.present; totals[i].absent += t.absent;
+        h += '<td class="n">' + t.present + ' / <span style="color:' + (t.absent ? '#b91c1c' : '#94a3b8') + ';">' + t.absent + '</span></td>';
+      });
+      h += '</tr>';
+    });
+    h += '</tbody><tfoot><tr><td>TOTAL</td>';
+    totals.forEach(function (t) { h += '<td class="n">' + t.present + ' / ' + t.absent + '</td>'; });
+    h += '</tr></tfoot></table><div style="font-size:12px;color:#64748b;margin-top:10px;">present / absent &middot; '
+      + 'holidays and people outside their posting window are excluded from both</div>';
+    return h;
+  }
+
+  /* The COS slide: absences grouped by the category each status belongs to. */
+  function viewCOS() {
+    var byCat = {};
+    H.ref().branches.forEach(function (b) {
+      (byBranch[b.code] || []).forEach(function (p) {
+        if (H.isOutOfTop(p)) return;
+        var r = H.resolveCell((cells[p.id] || {})[day], p, day);
+        if (r === "N/A" || r === "HOLIDAY") return;
+        if (H.presenceOf(r) === "PRESENT") return;
+        var cat = H.categoryOf(r);
+        (byCat[cat] = byCat[cat] || []).push({ branch: b.code, person: p, status: r,
+                                               remarks: ((cells[p.id] || {})[day] || {}).remarks || "" });
+      });
+    });
+    var cats = Object.keys(byCat).sort();
+    if (!cats.length) return '<div class="hqa-empty">No absences recorded for ' + H.esc(day) + '.</div>';
+    var h = '';
+    cats.forEach(function (c) {
+      h += '<div style="margin-bottom:18px;"><div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">'
+        + H.esc(c) + ' <span style="color:#64748b;font-weight:400;">(' + byCat[c].length + ')</span></div>'
+        + '<table><thead><tr><th>Branch</th><th>Rank</th><th>Name</th><th>Status</th><th>Remarks</th></tr></thead><tbody>';
+      byCat[c].forEach(function (x) {
+        h += '<tr><td>' + H.esc(x.branch) + '</td><td>' + H.esc(x.person.rank) + '</td>'
+          + '<td>' + H.esc(x.person.surname) + ' ' + H.esc(x.person.name) + '</td>'
+          + '<td>' + H.esc(x.status) + '</td>'
+          + '<td style="color:#64748b;">' + H.esc(x.remarks) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+    });
+    return h;
+  }
+
+  /* Who reported before the report time, who late, who not at all. */
+  function viewReadiness() {
+    var rt = H.ref().settings.report_time || "09:00";
+    var onTime = 0, late = 0, missing = 0;
+    var h = '<table><thead><tr><th>Branch</th><th>Status</th><th>Submitted by</th><th>At</th>'
+          + '<th style="width:110px;">Actions</th></tr></thead><tbody>';
+    H.ref().branches.forEach(function (b) {
+      if (!(byBranch[b.code] || []).length) return;
+      var s = (subs[day] || {})[b.code];
+      var cls = "hqa-p-n", label = "NOT SUBMITTED", at = "", by = "";
+      if (s && s.status === "SUBMITTED") {
+        by = s.by; at = String(s.at || "").slice(11, 16);
+        if (at && at <= rt) { cls = "hqa-p-y"; label = "ON TIME"; onTime++; }
+        else { cls = "hqa-p-l"; label = "LATE"; late++; }
+      } else if (s && s.status === "REOPENED") {
+        cls = "hqa-p-l"; label = "REOPENED"; by = s.by; late++;
+      } else missing++;
+      h += '<tr><td><b>' + H.esc(b.code) + '</b></td><td><span class="hqa-pill ' + cls + '">' + label + '</span></td>'
+        + '<td>' + H.esc(by) + '</td><td class="n">' + H.esc(at) + '</td>'
+        + '<td>' + (s && s.status === "SUBMITTED"
+            ? '<button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" data-reopen="' + H.esc(b.code)
+              + '" data-date="' + H.esc(day) + '">Reopen</button>'
+            : '') + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<div style="font-size:12px;color:#64748b;margin-top:10px;line-height:1.6;">'
+      + '<b>Reopen</b> lets a branch edit a day it has already submitted. It asks for a reason and records '
+      + 'who reopened it and when — this is the only route back into a submitted day, and it is deliberately '
+      + 'traceable.</div>';
+    return kpis([
+      { v: onTime, l: "On time (by " + rt + ")", c: "hqa-ok" },
+      { v: late, l: "Late or reopened", c: late ? "hqa-warnc" : "" },
+      { v: missing, l: "Not submitted", c: missing ? "hqa-bad" : "hqa-ok" }
+    ]) + h;
+  }
+
+  /* Where the actual differed from the plan — the point of keeping both. */
+  function viewDeviations() {
+    var ds = H.weekDates(week), out = [];
+    roster.forEach(function (p) {
+      ds.forEach(function (d) {
+        var c = (cells[p.id] || {})[d.iso];
+        if (H.isDeviation(c)) out.push({ p: p, date: d.iso, planned: c.planned, actual: c.actual });
+      });
+    });
+    if (!out.length) return '<div class="hqa-empty">No deviations this week — everything happened as planned.</div>';
+    var h = '<table><thead><tr><th>Date</th><th>Branch</th><th>Name</th><th>Planned</th><th>Actual</th></tr></thead><tbody>';
+    out.forEach(function (x) {
+      h += '<tr><td>' + H.esc(x.date) + '</td><td>' + H.esc(x.p.branch) + '</td>'
+        + '<td>' + H.esc(x.p.surname) + ' ' + H.esc(x.p.name) + '</td>'
+        + '<td style="color:#64748b;">' + H.esc(x.planned) + '</td>'
+        + '<td><b>' + H.esc(x.actual) + '</b></td></tr>';
+    });
+    return h + '</tbody></table><div style="font-size:12px;color:#64748b;margin-top:10px;">'
+      + out.length + ' deviation(s) between plan and actual</div>';
+  }
+
+  /* Holidays, declared from this page — the G1 owns the calendar. */
+  function viewHolidays() {
+    var hs = H.ref().holidays, keys = Object.keys(hs).sort();
+    var h = '<div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;">'
+      + '<div class="hqa-f"><label>Date</label><input type="date" id="hol-date"></div>'
+      + '<div class="hqa-f" style="flex:1;min-width:200px;"><label>Name</label><input id="hol-name" placeholder="e.g. National holiday"></div>'
+      + '<button type="button" class="hqa-btn" id="hol-add">Declare holiday</button></div>';
+    if (!keys.length) {
+      h += '<div class="hqa-empty">No holidays declared. A declared day shows as <b>HOL</b> on every '
+         + 'branch sheet and is excluded from the present/absent counts.</div>';
+    } else {
+      h += '<table><thead><tr><th>Date</th><th>Name</th><th style="width:110px;">Actions</th></tr></thead><tbody>';
+      keys.forEach(function (d) {
+        h += '<tr><td><b>' + H.esc(d) + '</b></td><td>' + H.esc(hs[d]) + '</td>'
+          + '<td><button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" data-holdel="' + H.esc(d) + '">Remove</button></td></tr>';
+      });
+      h += '</tbody></table>';
+    }
+    return h + '<div style="font-size:12px;color:#64748b;margin-top:12px;line-height:1.6;">'
+      + 'Holidays are rows in <b>Attendance Reference</b> with Category <code>Holiday</code>, the date in '
+      + '<code>Code</code> and the name in <code>Label</code>. Declaring one here writes that row.</div>';
+  }
+
+  function kpis(list) {
+    var h = '<div class="hqa-kpi">';
+    list.forEach(function (k) {
+      h += '<div class="hqa-k"><div class="hqa-k-v ' + (k.c || "") + '">' + k.v + '</div>'
+        + '<div class="hqa-k-l">' + H.esc(k.l) + '</div></div>';
+    });
+    return h + '</div>';
+  }
+
+  /* ── render ────────────────────────────────────────────────────────────── */
+  function render() {
+    var TABS = [
+      ["manning", "Manning / ToP"], ["absence", "Absence"], ["cos", "COS slide"],
+      ["readiness", "Readiness"], ["deviations", "Deviations"], ["holidays", "Holidays"]
+    ];
+    var h = styles() + '<div class="hqa-card"><h3 class="hqa-title">G1 Attendance Dashboard</h3>';
+
+    if (H.referenceFailed()) {
+      h += '<div class="hqa-warn">The <b>Attendance Reference</b> list could not be read. Branches, statuses '
+         + 'and holidays are empty or minimal, so every figure below is unreliable.</div>';
+    }
+
+    h += '<div class="hqa-bar"><div style="font-size:12.5px;color:#475569;">Signed in as <b>'
+      + H.esc(me.user.title || me.user.email) + '</b> &middot; <b>G1 manager</b></div>'
+      + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">'
+      + '<button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" id="w-prev">&#9664;</button>'
+      + '<span style="font-weight:700;font-size:13px;">' + H.esc(week) + '</span>'
+      + '<button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" id="w-next">&#9654;</button>'
+      + '<input type="date" id="d-pick" value="' + H.esc(day) + '" style="margin-left:8px;">'
+      + '<button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" id="w-reload">Reload</button>'
+      + '</div></div>';
+
+    h += '<div class="hqa-tabs">';
+    TABS.forEach(function (t) {
+      h += '<button type="button" class="hqa-tab' + (tab === t[0] ? " on" : "") + '" data-tab="' + t[0] + '">' + t[1] + '</button>';
+    });
+    h += '</div><div id="hqa-view">';
+
+    if (!roster.length) h += '<div class="hqa-empty">No roster yet. Branches add their people on the Roster page.</div>';
+    else if (tab === "manning")    h += viewManning();
+    else if (tab === "absence")    h += viewAbsence();
+    else if (tab === "cos")        h += viewCOS();
+    else if (tab === "readiness")  h += viewReadiness();
+    else if (tab === "deviations") h += viewDeviations();
+    else if (tab === "holidays")   h += viewHolidays();
+
+    h += '</div><div id="hqa-msg" class="hqa-msg"></div></div>';
+    container.innerHTML = h;
+    bind();
+  }
+
+  /* ── holidays ──────────────────────────────────────────────────────────── */
+  function addHoliday() {
+    var d = container.querySelector("#hol-date").value;
+    var n = container.querySelector("#hol-name").value.trim();
+    if (!d) { msg("Pick a date.", "err"); return; }
+    if (H.ref().holidays[d]) { msg(d + " is already declared as “" + H.ref().holidays[d] + "”.", "err"); return; }
+    msg("Declaring…");
+    H.create("reference", { Title: "Holiday " + d, Category: "Holiday", Code: d,
+                            Label: n || "Holiday", SortOrder: 0, IsActive: true })
+      .then(function () { return H.loadReference(); })
+      .then(function () { render(); msg("Declared. It now shows as HOL on every branch sheet.", "ok"); })
+      .catch(function (e) { msg("Failed: " + String(e), "err"); });
+  }
+
+  function removeHoliday(dateISO) {
+    if (!window.confirm("Remove the holiday on " + dateISO + "?\n\n"
+        + "That day starts counting towards present/absent again on every branch sheet.")) return;
+    msg("Removing…");
+    H.getAll(H.listUrl("reference") + "/items?$select=Id&$filter=Category eq 'Holiday' and Code eq '"
+             + H.odataStr(dateISO) + "'&$top=10")
+      .then(function (rows) {
+        if (!rows.length) return Promise.reject("That holiday row was not found.");
+        return Promise.all(rows.map(function (r) { return H.update("reference", r.Id, { IsActive: false }); }));
+      })
+      .then(function () { return H.loadReference(); })
+      .then(function () { render(); msg("Removed.", "ok"); })
+      .catch(function (e) { msg("Failed: " + String(e), "err"); });
+  }
+
+  /* ── reopen a submitted day ────────────────────────────────────────────── */
+  /* The only way a branch gets to change a submitted day. Recorded, because
+     "only the manager changes it" has to be demonstrable afterwards. */
+  function reopen(branchCode, dateISO) {
+    var reason = window.prompt("Reopen " + branchCode + " for " + dateISO + "?\n\n"
+      + "The branch will be able to edit that day again.\nWhy is it being reopened?", "");
+    if (reason === null) return;
+    if (!String(reason).trim()) { msg("A reason is required to reopen a submitted day.", "err"); return; }
+    var s = (subs[dateISO] || {})[branchCode];
+    if (!s) { msg("No submission found for that branch and day.", "err"); return; }
+    msg("Reopening…");
+    H.update("submission", s.id, {
+      Status: "REOPENED",
+      ReopenedBy: me.user.title || me.user.email,
+      ReopenedAt: new Date().toISOString(),
+      ReopenReason: String(reason).trim()
+    })
+      .then(loadAll).then(function () { render(); msg("Reopened. " + H.esc(branchCode) + " can edit " + dateISO + " again.", "ok"); })
+      .catch(function (e) { msg("Failed: " + String(e), "err"); });
+  }
+
+  function bind() {
+    container.querySelectorAll("[data-tab]").forEach(function (b) {
+      b.addEventListener("click", function () { tab = b.getAttribute("data-tab"); render(); });
+    });
+    var p = container.querySelector("#w-prev"); if (p) p.addEventListener("click", function () { shift(-1); });
+    var n = container.querySelector("#w-next"); if (n) n.addEventListener("click", function () { shift(1); });
+    var r = container.querySelector("#w-reload"); if (r) r.addEventListener("click", function () { refresh(); });
+    var dp = container.querySelector("#d-pick");
+    if (dp) dp.addEventListener("change", function () {
+      day = this.value;
+      var wk = H.isoWeekString(new Date(day + "T00:00:00"));
+      if (wk !== week) { week = wk; refresh(); } else render();
+    });
+    var ha = container.querySelector("#hol-add"); if (ha) ha.addEventListener("click", addHoliday);
+    container.querySelectorAll("[data-holdel]").forEach(function (b) {
+      b.addEventListener("click", function () { removeHoliday(b.getAttribute("data-holdel")); });
+    });
+    container.querySelectorAll("[data-reopen]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        reopen(b.getAttribute("data-reopen"), b.getAttribute("data-date"));
+      });
+    });
+  }
+
+  function shift(delta) {
+    week = H.shiftWeek(week, delta);
+    var ds = H.weekDates(week);
+    if (ds.length && (day < ds[0].iso || day > ds[6].iso)) day = ds[0].iso;
+    refresh();
+  }
+  function refresh() {
+    msg("Loading…");
+    loadAll().then(function () { render(); }).catch(function (e) { msg("Load failed: " + String(e), "err"); });
+  }
+
+  /* ── start ─────────────────────────────────────────────────────────────── */
+  container.innerHTML = styles() + '<div class="hqa-card"><div class="hqa-empty">Loading…</div></div>';
+  week = H.currentWeekString();
+  day = H.toISO(new Date());
+
+  H.loadReference()
+    .then(function () { return H.whoAmI(); })
+    .then(function (who) {
+      me = who;
+      if (me.role !== "G1_MANAGER") {
+        container.innerHTML = styles() + '<div class="hqa-card"><h3 class="hqa-title">G1 Attendance Dashboard</h3>'
+          + '<div class="hqa-warn"><b>This page is for G1.</b><br>'
+          + (me.role === "BSO"
+              ? 'You are registered as the branch officer for <b>' + H.esc(me.branch) + '</b>. Use the branch entry page instead.'
+              : 'Your account (' + H.esc(me.user.email || "unknown") + ') is not in the <b>Attendance Officers</b> list.')
+          + '</div></div>';
+        return;
+      }
+      return loadAll().then(render);
+    })
+    .catch(function (e) {
+      container.innerHTML = styles() + '<div class="hqa-card"><h3 class="hqa-title">G1 Attendance Dashboard</h3>'
+        + '<div class="hqa-warn">Could not start: ' + H.esc(String(e)) + '</div></div>';
+    });
+})();
+</script>

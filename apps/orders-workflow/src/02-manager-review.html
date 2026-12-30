@@ -1,0 +1,658 @@
+<div id="hqp-orders-manager-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-orders-manager-webpart");
+  if (!container) return;
+
+  /* ── notify(text, type) ──────────────────────────────────────────────────
+     The page's own message box, used instead of the browser's alert(). Built
+     from DOM nodes with inline styles so it needs no stylesheet of its own and
+     cannot collide with the host page. Closes on OK or Escape.
+     type: "info" (default) | "success" | "warn" | "error"                     */
+  function notify(text, type) {
+    var kind   = type || "info";
+    var colour = { info: "#1d3557", success: "#166534", warn: "#b45309", error: "#b91c1c" };
+    var title  = { info: "Notice", success: "Done",
+                   warn: "Check this first", error: "Something went wrong" };
+    var c = colour[kind] || colour.info;
+
+    var existing = document.getElementById("hqp-notify-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var ov = document.createElement("div");
+    ov.id = "hqp-notify-overlay";
+    ov.setAttribute("role", "alertdialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;" +
+      "align-items:center;justify-content:center;z-index:99999;padding:20px;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#fff;width:min(560px,96vw);border-radius:8px;overflow:hidden;" +
+      "box-shadow:0 24px 64px rgba(0,0,0,.3);font-family:'Segoe UI', Arial, sans-serif;";
+
+    var head = document.createElement("div");
+    head.textContent = title[kind] || title.info;
+    head.style.cssText = "background:" + c + ";color:#fff;padding:13px 17px;font-size:15px;font-weight:700;";
+
+    var body = document.createElement("div");
+    body.textContent = String(text);
+    body.style.cssText =
+      "padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;padding:0 20px 18px;";
+
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.style.cssText =
+      "border:0;background:" + c + ";color:#fff;border-radius:7px;padding:8px 18px;" +
+      "cursor:pointer;font-size:13px;font-weight:600;";
+    ok.onfocus = function () { ok.style.outline = "2px solid #4ea8de"; ok.style.outlineOffset = "2px"; };
+    ok.onblur  = function () { ok.style.outline = "none"; };
+
+    function closeNotify() {
+      document.removeEventListener("keydown", onNotifyKey);
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function onNotifyKey(e) { if (e.key === "Escape" || e.keyCode === 27) closeNotify(); }
+    ok.onclick = closeNotify;
+    document.addEventListener("keydown", onNotifyKey);
+
+    actions.appendChild(ok);
+    box.appendChild(head); box.appendChild(body); box.appendChild(actions);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+  var LIST_TITLE = "Orders Register";
+  var SEQUENCE_LIST_TITLE = "Orders Sequence Control";
+  var listItemType = "";
+  var allItems = [];
+  var isBusy = false;
+
+  var receiverOptions = [
+    "HICON",
+    "SIDECON",
+    "LOCON"
+
+];
+
+  function getWebUrl() {
+    return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || location.origin;
+  }
+
+  function getCurrentDisplayName() {
+    return (window._spPageContextInfo && _spPageContextInfo.userDisplayName) || "";
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  }
+
+  function normalize(v) {
+    return String(v || "").trim().toLowerCase();
+  }
+
+  function uniqueSorted(list) {
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      if (list[i]) seen[list[i]] = true;
+    }
+    return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b); });
+  }
+
+  function formatDate(value) {
+    if (!value) return "";
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return value;
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return pad(d.getDate()) + "/" + pad(d.getMonth()+1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function getFriendlyError(xhr, fallbackMessage) {
+    if (!xhr) return fallbackMessage || "Unknown error.";
+    if (xhr.status === 401 || xhr.status === 403) {
+      return "You do not have sufficient permissions to access the manager review page.";
+    }
+    return fallbackMessage || ("Operation failed. HTTP " + xhr.status);
+  }
+
+  function getOpenFileUrl(fileUrl) {
+    if (!fileUrl) return "#";
+    return fileUrl + (fileUrl.indexOf("?") > -1 ? "&" : "?") + "web=1";
+  }
+
+  function getDigest() {
+    return new Promise(function (resolve, reject) {
+      var el = document.getElementById("__REQUESTDIGEST");
+      if (el && el.value) { resolve(el.value); return; }
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", getWebUrl() + "/_api/contextinfo", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.GetContextWebInformation.FormDigestValue);
+          } catch (e) {
+            reject("Failed to parse request digest.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to get request digest."));
+        }
+      };
+      xhr.onerror = function () { reject("Network error while getting request digest."); };
+      xhr.send();
+    });
+  }
+
+  function getListItemType() {
+    return new Promise(function (resolve, reject) {
+      if (listItemType) { resolve(listItemType); return; }
+      var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')?$select=ListItemEntityTypeFullName";
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            listItemType = data.d.ListItemEntityTypeFullName;
+            resolve(listItemType);
+          } catch (e) {
+            reject("Failed to parse list type.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load list type."));
+        }
+      };
+      xhr.onerror = function () { reject("Network error while loading list type."); };
+      xhr.send();
+    });
+  }
+
+  function updateItem(itemId, payload) {
+    return getListItemType().then(function (typeName) {
+      payload.__metadata = { type: typeName };
+      return getDigest();
+    }).then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')/items(" + itemId + ")";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) resolve();
+          else reject(getFriendlyError(xhr, "Failed to update item."));
+        };
+        xhr.onerror = function () { reject("Network error during update."); };
+        xhr.send(JSON.stringify(payload));
+      });
+    });
+  }
+
+
+  /* ======================================================================
+     Removing an order
+     ---------------------------------------------------------------------
+     Last order in the sequence  -> deleted outright, counter steps back,
+                                    so the next submission reuses the number.
+     Any earlier order           -> marked CANCELLED and kept, so the audit
+                                    trail survives. Its number stays unused.
+
+     The counter update uses the same ETag/retry protection as allocation:
+     if another submission or deletion intervenes, the step-back is skipped
+     rather than applied to the wrong value.
+     ====================================================================== */
+
+  function runningNumberOf(orderNumber) {
+    var s = String(orderNumber || "");
+    var i = s.lastIndexOf("/");
+    var n = parseInt(i === -1 ? s : s.slice(i + 1), 10);
+    return isNaN(n) ? null : n;
+  }
+
+  function loadActiveSequenceItem() {
+    return new Promise(function (resolve, reject) {
+      var listUrl = getWebUrl() +
+        "/_api/web/lists/getbytitle('" + encodeURIComponent(SEQUENCE_LIST_TITLE).replace(/'/g, "%27") + "')" +
+        "/items?$top=1&$select=Id,SequencePrefix,LastNumber,IsActive&$filter=IsActive eq 'YES'&$orderby=Id desc";
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", listUrl, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status < 200 || xhr.status >= 300) { reject("Cannot read the sequence list."); return; }
+        var rows;
+        try { rows = JSON.parse(xhr.responseText).d.results || []; }
+        catch (e) { reject("Cannot parse the sequence list."); return; }
+        if (!rows.length) { reject("No active row in " + SEQUENCE_LIST_TITLE + "."); return; }
+        var item = rows[0];
+        var etagUrl = getWebUrl() +
+          "/_api/web/lists/getbytitle('" + encodeURIComponent(SEQUENCE_LIST_TITLE).replace(/'/g, "%27") + "')/items(" + item.Id + ")";
+        var x2 = new XMLHttpRequest();
+        x2.open("GET", etagUrl, true);
+        x2.setRequestHeader("Accept", "application/json;odata=verbose");
+        x2.onload = function () {
+          resolve({ item: item, etag: x2.getResponseHeader("ETag") || "*" });
+        };
+        x2.onerror = function () { reject("Network error reading the sequence row."); };
+        x2.send();
+      };
+      xhr.onerror = function () { reject("Network error reading the sequence list."); };
+      xhr.send();
+    });
+  }
+
+  function setSequenceLastNumber(seq, value, retries) {
+    retries = typeof retries === "number" ? retries : 3;
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() +
+          "/_api/web/lists/getbytitle('" + encodeURIComponent(SEQUENCE_LIST_TITLE).replace(/'/g, "%27") + "')/items(" + seq.item.Id + ")";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", seq.etag || "*");
+        xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) { resolve(true); }
+          else if (xhr.status === 412) { resolve(false); }   // someone else changed it: leave a gap
+          else { reject(getFriendlyError(xhr, "Failed to update the counter.")); }
+        };
+        xhr.onerror = function () { reject("Network error updating the counter."); };
+        xhr.send(JSON.stringify({ __metadata: { type: "SP.Data.OrdersSequenceControlListItem" }, LastNumber: value }));
+      });
+    });
+  }
+
+  function deleteListItem(itemId) {
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')/items(" + itemId + ")";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "DELETE");
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) resolve();
+          else reject(getFriendlyError(xhr, "Failed to delete the register entry."));
+        };
+        xhr.onerror = function () { reject("Network error during delete."); };
+        xhr.send();
+      });
+    });
+  }
+
+  function deleteLibraryFile(fileUrl) {
+    if (!fileUrl) return Promise.resolve();
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve) {
+        var url = getWebUrl() + "/_api/web/GetFileByServerRelativeUrl('" +
+                  encodeURIComponent(fileUrl).replace(/'/g, "%27") + "')";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "DELETE");
+        xhr.onload = function () { resolve(); };     // an orphaned file must not block the delete
+        xhr.onerror = function () { resolve(); };
+        xhr.send();
+      });
+    });
+  }
+
+  function removeOrder(item) {
+    var num = runningNumberOf(item.OrderNumber);
+    var label = item.OrderNumber || ("item " + item.Id);
+
+    return loadActiveSequenceItem().then(function (seq) {
+      var last = parseInt(seq.item.LastNumber, 10) || 0;
+      var isLast = (num !== null && num === last);
+
+      var msg = isLast
+        ? "Delete order " + label + " ?\n\nIt is the most recent one, so the counter steps back "
+          + "and the next submission reuses this number.\n\nThe document is deleted too. This cannot be undone."
+        : "Cancel order " + label + " ?\n\nIt is not the most recent one, so the entry is kept and marked "
+          + "CANCELLED, and number " + label + " stays unused.\n\nThe document is kept.";
+
+      if (!window.confirm(msg)) return Promise.resolve("aborted");
+
+      if (!isLast) {
+        return updateItem(item.Id, {
+          SubmissionStatus: "CANCELLED",
+          ManagerRemarks: (item.ManagerRemarks ? item.ManagerRemarks + "\n" : "")
+                          + "Cancelled by " + getCurrentDisplayName() + " on " + new Date().toISOString().slice(0, 10),
+          DecisionBy: getCurrentDisplayName(),
+          DecisionDate: new Date().toISOString()
+        }).then(function () { return "cancelled"; });
+      }
+
+      return deleteListItem(item.Id)
+        .then(function () { return deleteLibraryFile(item.FileUrl); })
+        .then(function () { return setSequenceLastNumber(seq, last - 1); })
+        .then(function (steppedBack) { return steppedBack ? "deleted" : "deleted-no-stepback"; });
+    });
+  }
+
+  function resetSequence() {
+    if (!window.confirm("Reset the order counter to zero?\n\nThe next order submitted will be number 1.\n\n"
+        + "Only do this at the start of a new exercise or year. If orders already exist with low numbers, "
+        + "this will produce duplicates.")) return;
+    var typed = window.prompt("This cannot be undone.\n\nType RESET to confirm:");
+    if (typed !== "RESET") { notify("Not reset.", "info"); return; }
+
+    loadActiveSequenceItem()
+      .then(function (seq) { return setSequenceLastNumber(seq, 0); })
+      .then(function (ok) {
+        notify(ok ? "Counter reset to zero." : "Not reset — the counter changed while you were confirming.", ok ? "success" : "warn");
+        loadItems();
+      })
+      .catch(function (e) { notify(String(e), "error"); });
+  }
+
+  function loadItems() {
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" + encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')" +
+      "/items?$top=5000" +
+      "&$select=Id,Title,OrderNumber,FileName,OrderSubject,OrderType,Direction,DrafterFullName,DrafterEmail,Drafter,Receiver,SecurityClassification,FileUrl,SubmittedAt,SubmissionStatus,DrafterRemarks,ManagerRemarks" +
+      "&$filter=SubmissionStatus eq 'PENDING'" +
+      "&$orderby=SubmittedAt desc";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allItems = (data.d && data.d.results) ? data.d.results : [];
+          initFilters();
+          renderList();
+        } catch (e) {
+          renderError("Failed to parse pending orders.");
+        }
+      } else {
+        var errorText = getFriendlyError(xhr, "Failed to load pending orders.");
+        renderError(errorText);
+        notify(errorText, "error");
+      }
+    };
+    xhr.onerror = function () {
+      var errorText = "Network error while loading pending orders.";
+      renderError(errorText);
+      notify(errorText, "error");
+    };
+    xhr.send();
+  }
+
+  function initFilters() {
+    var directions = uniqueSorted(allItems.map(function (x) { return x.Direction; }).filter(Boolean));
+var types = uniqueSorted(allItems.map(function (x) { return x.OrderType; }).filter(Boolean));
+var drafters = uniqueSorted(allItems.map(function (x) { return x.Drafter; }).filter(Boolean));
+
+container.querySelector("#hqp-orders-manager-direction").innerHTML = renderOptions(directions, "All Directions");
+container.querySelector("#hqp-orders-manager-type").innerHTML = renderOptions(types, "All Order Types");
+container.querySelector("#hqp-orders-manager-name").innerHTML = renderOptions(receiverOptions, "All Receivers");
+container.querySelector("#hqp-orders-manager-branch").innerHTML = renderOptions(drafters, "All Drafters");
+  }
+
+  function renderOptions(values, placeholder) {
+    var html = '<option value="">' + escapeHtml(placeholder) + '</option>';
+    for (var i = 0; i < values.length; i++) {
+      html += '<option value="' + escapeHtml(values[i]) + '">' + escapeHtml(values[i]) + '</option>';
+    }
+    return html;
+  }
+
+  function getFilteredItems() {
+    var text = normalize(container.querySelector("#hqp-orders-manager-search").value);
+    var direction = container.querySelector("#hqp-orders-manager-direction").value;
+    var type = container.querySelector("#hqp-orders-manager-type").value;
+    var receiver = container.querySelector("#hqp-orders-manager-name").value;
+    var branch = container.querySelector("#hqp-orders-manager-branch").value;
+    var fromDate = container.querySelector("#hqp-orders-manager-from").value;
+    var toDate = container.querySelector("#hqp-orders-manager-to").value;
+
+    return allItems.filter(function (item) {
+      var s = [
+        item.Title || "",
+        item.OrderNumber || "",
+        item.FileName || "",
+        item.OrderSubject || "",
+        item.OrderType || "",
+        item.DrafterFullName || "",
+        item.DrafterEmail || "",
+        item.Direction || "",
+        item.Drafter || "",
+        item.Receiver || ""
+      ].join(" ");
+
+      if (text && normalize(s).indexOf(text) === -1) return false;
+      if (direction && item.Direction !== direction) return false;
+      if (type && item.OrderType !== type) return false;
+      if (receiver) {
+  var itemReceivers = (item.Receiver || "")
+    .split(";")
+    .map(function (x) { return x.trim(); });
+
+  if (itemReceivers.indexOf(receiver) === -1) return false;
+}
+      if (branch && item.Drafter !== branch) return false;
+
+      var itemDate = item.SubmittedAt ? new Date(item.SubmittedAt) : null;
+      if (fromDate && itemDate && itemDate < new Date(fromDate + "T00:00:00")) return false;
+      if (toDate && itemDate && itemDate > new Date(toDate + "T23:59:59")) return false;
+
+      return true;
+    });
+  }
+
+  function renderList() {
+    var items = getFilteredItems();
+    container.querySelector("#hqp-orders-manager-count").textContent = items.length + " result(s)";
+
+    var content = container.querySelector("#hqp-orders-manager-content");
+    if (!items.length) {
+      content.innerHTML = '<div class="hqp-empty">No pending orders found.</div>';
+      return;
+    }
+
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      html += ''
+        + '<div class="hqp-manager-item">'
+        + '  <div class="hqp-manager-main">'
+        + '    <div class="hqp-manager-title"><a href="' + escapeHtml(getOpenFileUrl(item.FileUrl)) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.OrderNumber || "-") + ' — ' + escapeHtml(item.FileName || item.Title || "Untitled") + '</a></div>'
+        + '    <div class="hqp-manager-meta">'
+        + '      <span><strong>Subject:</strong> ' + escapeHtml(item.OrderSubject || "-") + '</span>'
+        + '      <span><strong>Type:</strong> ' + escapeHtml(item.OrderType || "-") + '</span>'
+        + '      <span><strong>Receiver:</strong> ' + escapeHtml(item.Receiver || "-") + '</span>'
+        + '      <span><strong>Drafter E-mail:</strong> ' + escapeHtml(item.DrafterEmail || "-") + '</span>'
+        + '      <span><strong>Direction:</strong> ' + escapeHtml(item.Direction || "-") + '</span>'
+        + '      <span><strong>Drafter:</strong> ' + escapeHtml(item.Drafter || "-") + '</span>'
+        + '      <span><strong>Classification:</strong> ' + escapeHtml(item.SecurityClassification || "-") + '</span>'
+        + '      <span><strong>Submitted At:</strong> ' + escapeHtml(formatDate(item.SubmittedAt) || "-") + '</span>'
+        + '    </div>'
+        + '    <div class="hqp-dual-remarks">'
+        + '      <div class="hqp-remarks-box"><strong>Drafter Remarks:</strong><div>' + escapeHtml(item.DrafterRemarks || "-") + '</div></div>'
+        + '      <div class="hqp-remarks-box"><strong>Manager Remarks:</strong><textarea class="hqp-manager-comments-input" placeholder="Manager remarks..." data-comment-id="' + item.Id + '"></textarea></div>'
+        + '    </div>'
+        + '  </div>'
+        + '  <div class="hqp-manager-actions">'
+        + '    <button type="button" class="hqp-btn" data-approve-id="' + item.Id + '">Approve</button>'
+        + '    <button type="button" class="hqp-btn hqp-btn-secondary" data-reject-id="' + item.Id + '">Reject</button>'
+        + '    <button type="button" class="hqp-btn hqp-btn-danger" data-remove-id="' + item.Id + '">Remove</button>'
+        + '  </div>'
+        + '</div>';
+    }
+
+    content.innerHTML = html;
+
+    var approveButtons = content.querySelectorAll("[data-approve-id]");
+    for (i = 0; i < approveButtons.length; i++) {
+      approveButtons[i].addEventListener("click", function () {
+        var id = parseInt(this.getAttribute("data-approve-id"), 10);
+        var comments = container.querySelector('[data-comment-id="' + id + '"]').value.trim();
+        updateDecision(id, "APPROVED", comments);
+      });
+    }
+
+    var rejectButtons = content.querySelectorAll("[data-reject-id]");
+    for (i = 0; i < rejectButtons.length; i++) {
+      rejectButtons[i].addEventListener("click", function () {
+        var id = parseInt(this.getAttribute("data-reject-id"), 10);
+        var comments = container.querySelector('[data-comment-id="' + id + '"]').value.trim();
+        if (!comments) {
+          notify("Manager remarks are required when rejecting.", "warn");
+          return;
+        }
+        updateDecision(id, "REJECTED", comments);
+      });
+    }
+
+      var removeButtons = content.querySelectorAll("[data-remove-id]");
+      for (i = 0; i < removeButtons.length; i++) {
+        removeButtons[i].addEventListener("click", function () {
+          var id = parseInt(this.getAttribute("data-remove-id"), 10);
+          var item = null;
+          for (var k = 0; k < allItems.length; k++) { if (allItems[k].Id === id) { item = allItems[k]; break; } }
+          if (!item) return;
+          setButtonsDisabled(true);
+          removeOrder(item)
+            .then(function (outcome) {
+              if (outcome === "deleted-no-stepback") {
+                notify("Order deleted. The counter was not stepped back because another "
+                    + "submission came in at the same moment, so this number stays unused.", "info");
+              }
+              if (outcome !== "aborted") loadItems();
+            })
+            .catch(function (e) { notify(String(e), "error"); })
+            .then(function () { setButtonsDisabled(false); });
+        });
+      }
+  }
+
+  function setButtonsDisabled(disabled) {
+    var buttons = container.querySelectorAll("[data-approve-id], [data-reject-id], [data-remove-id]");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].disabled = disabled;
+    }
+  }
+
+  function updateDecision(itemId, decision, comments) {
+    if (isBusy) return;
+    isBusy = true;
+    setButtonsDisabled(true);
+
+    var payload = {
+      SubmissionStatus: decision,
+      ManagerRemarks: comments || "",
+      DecisionBy: getCurrentDisplayName(),
+      DecisionDate: new Date().toISOString(),
+      DecisionNotificationSent: "NO"
+    };
+
+    updateItem(itemId, payload).then(function () {
+      loadItems();
+    }).catch(function (err) {
+      notify(err && err.message ? err.message : String(err), "error");
+    }).then(function () {
+      isBusy = false;
+      setButtonsDisabled(false);
+    });
+  }
+
+  function renderError(message) {
+    container.querySelector("#hqp-orders-manager-content").innerHTML = '<div class="hqp-error">' + escapeHtml(message) + '</div>';
+  }
+
+  function render() {
+    container.innerHTML = ''
+      + '<style>'
+      + '#hqp-orders-manager-webpart,#hqp-orders-manager-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqp-orders-manager-webpart .hqp-section-title{font-size:14px;font-weight:700;margin:0 0 15px 0;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}'
+      + '#hqp-orders-manager-webpart .hqp-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}'
+      + '#hqp-orders-manager-webpart .hqp-filters{display:grid;grid-template-columns:1.4fr .8fr .9fr .9fr .9fr .65fr .65fr;gap:10px;margin-bottom:18px;}'
+      + '#hqp-orders-manager-webpart .hqp-field{display:flex;flex-direction:column;gap:6px;}'
+      + '#hqp-orders-manager-webpart .hqp-label{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;}'
+      + '#hqp-orders-manager-webpart .hqp-input,#hqp-orders-manager-webpart .hqp-select,#hqp-orders-manager-webpart textarea{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:10px 12px;font-size:14px;}'
+      + '#hqp-orders-manager-webpart .hqp-toolbar{display:flex;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px;}'
+      + '#hqp-orders-manager-webpart .hqp-btn{min-width:120px;background:#1d3557;color:#fff;padding:10px 16px;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:700;text-transform:uppercase;}'
+      + '#hqp-orders-manager-webpart .hqp-btn:hover{background:#274c77;}'
+      + '#hqp-orders-manager-webpart .hqp-btn:disabled{opacity:.65;cursor:not-allowed;}'
+      + '#hqp-orders-manager-webpart .hqp-btn-secondary{background:#6c757d;}'
+      + '#hqp-orders-manager-webpart .hqp-btn-danger{background:#b91c1c;color:#fff;}'
+      + '#hqp-orders-manager-webpart .hqp-btn-reset{background:#fff;color:#8b1e1e;border:1px solid #f1b8b8;margin-left:10px;font-size:12px;padding:5px 11px;}'
+      + '#hqp-orders-manager-webpart .hqp-btn-danger:hover{background:#991b1b;}'
+      + '#hqp-orders-manager-webpart .hqp-manager-item{border:1px solid #d9e1ea;border-radius:8px;padding:14px 16px;background:#f8fafc;display:flex;justify-content:space-between;gap:16px;margin-bottom:12px;}'
+      + '#hqp-orders-manager-webpart .hqp-manager-title a{color:#1d3557;font-weight:700;text-decoration:none;}'
+      + '#hqp-orders-manager-webpart .hqp-manager-meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:#475569;font-size:12px;margin-top:6px;}'
+      + '#hqp-orders-manager-webpart .hqp-manager-actions{display:flex;flex-direction:column;gap:10px;}'
+      + '#hqp-orders-manager-webpart .hqp-dual-remarks{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px;}'
+      + '#hqp-orders-manager-webpart .hqp-remarks-box{background:#fff;border:1px solid #d9e1ea;border-radius:6px;padding:10px;font-size:13px;color:#334155;}'
+      + '#hqp-orders-manager-webpart .hqp-empty,#hqp-orders-manager-webpart .hqp-error{padding:18px;border-radius:6px;font-size:14px;}'
+      + '#hqp-orders-manager-webpart .hqp-empty{background:#f8fafc;border:1px solid #d9e1ea;color:#475569;}'
+      + '#hqp-orders-manager-webpart .hqp-error{background:#fff6f6;border:1px solid #f1b8b8;color:#8b1e1e;}'
+      + '@media (max-width:1200px){#hqp-orders-manager-webpart .hqp-filters{grid-template-columns:1.4fr .8fr .9fr .9fr .9fr .65fr .65fr;}}'
+      + '#hqp-orders-manager-webpart a:focus-visible,#hqp-orders-manager-webpart button:focus-visible,#hqp-orders-manager-webpart input:focus-visible,#hqp-orders-manager-webpart select:focus-visible,#hqp-orders-manager-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '</style>'
+
+      + '<div class="hqp-section">'
+      + '  <h3 class="hqp-section-title">Manager Order Review</h3>'
+      + '  <div class="hqp-card">'
+      + '    <div class="hqp-filters">'
+      + '      <div class="hqp-field"><label class="hqp-label">Search</label><input type="text" class="hqp-input" id="hqp-orders-manager-search" placeholder="Number, title, file name, subject..."></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Direction</label><select class="hqp-select" id="hqp-orders-manager-direction"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Order Type</label><select class="hqp-select" id="hqp-orders-manager-type"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Drafter</label><select class="hqp-select" id="hqp-orders-manager-branch"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Receiver</label><select class="hqp-select" id="hqp-orders-manager-name"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">From Date</label><input type="date" class="hqp-input" id="hqp-orders-manager-from"></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">To Date</label><input type="date" class="hqp-input" id="hqp-orders-manager-to"></div>'
+      + '    </div>'
+      + '    <div class="hqp-toolbar"><div><strong>Sorted:</strong> Most recent first</div>'
+      + '      <div><span id="hqp-orders-manager-count" role="status" aria-live="polite">0 result(s)</span>'
+      + '      <button type="button" id="hqp-orders-reset-seq" class="hqp-btn hqp-btn-reset" title="Set the order counter back to zero">Reset counter</button></div></div>'
+      + '    <div id="hqp-orders-manager-content" role="region" aria-label="Pending orders"><div class="hqp-empty">Loading pending orders...</div></div>'
+      + '  </div>'
+      + '</div>';
+
+    var selectors = [
+      "#hqp-orders-manager-search",
+      "#hqp-orders-manager-direction",
+      "#hqp-orders-manager-type",
+      "#hqp-orders-manager-name",
+      "#hqp-orders-manager-branch",
+      "#hqp-orders-manager-from",
+      "#hqp-orders-manager-to"
+    ];
+    for (var i = 0; i < selectors.length; i++) {
+      var el = container.querySelector(selectors[i]);
+      el.addEventListener("input", renderList);
+      el.addEventListener("change", renderList);
+    }
+  }
+
+  render();
+  var resetBtn = container.querySelector("#hqp-orders-reset-seq");
+  if (resetBtn) resetBtn.addEventListener("click", resetSequence);
+  loadItems();
+})();
+</script>

@@ -1,0 +1,411 @@
+<!-- ============================================================================
+     HQ ATTENDANCE — BRANCH ENTRY
+     The weekly sheet for one branch. Recognises the signed-in officer, shows only
+     their branch, and locks what they may no longer change.
+     Requires hq-attendance-core.js in SiteAssets — see the application README.
+     ============================================================================ -->
+<script src="/your-site/SiteAssets/hq-attendance-core.js"></script>
+<div id="hqa-entry-webpart"></div>
+<script>
+(function () {
+  "use strict";
+  var container = document.getElementById("hqa-entry-webpart");
+  if (!container) return;
+
+  if (!window.HQA) {
+    container.innerHTML = '<div style="font-family:Segoe UI, Arial, sans-serif;padding:16px;background:#fff1f2;'
+      + 'border:1px solid #fecaca;border-radius:8px;color:#8b1e1e;font-size:13px;">'
+      + '<b>hq-attendance-core.js did not load.</b><br>Upload it to this site\'s SiteAssets library '
+      + 'and check the path in the first line of this web part.</div>';
+    return;
+  }
+  var H = window.HQA;
+
+  var me = null,
+      branch = "",
+      week = "",
+      roster = [],          /* people of this branch */
+      cells = {},           /* attendance{personId}{dateISO} */
+      rowIds = {},          /* personId -> Attendance Week item Id (null = not written yet) */
+      rowTags = {},         /* personId -> ETag, so a concurrent edit is detected */
+      submissions = {},     /* dateISO -> {id, status, submittedBy, submittedAt, etag} */
+      mode = "actual",      /* "actual" | "planned" */
+      dirty = false;
+
+  /* ── styles ────────────────────────────────────────────────────────────── */
+  function styles() {
+    return '<style>'
+      + '#hqa-entry-webpart,#hqa-entry-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqa-entry-webpart{width:100%;color:#1d3557;}'
+      + '#hqa-entry-webpart .hqa-card{background:#fff;padding:22px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}'
+      + '#hqa-entry-webpart .hqa-title{font-size:14px;font-weight:700;margin:0 0 16px;border-left:4px solid #4ea8de;padding-left:10px;text-transform:uppercase;letter-spacing:.5px;}'
+      + '#hqa-entry-webpart .hqa-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}'
+      + '#hqa-entry-webpart .hqa-who{font-size:12.5px;color:#475569;}'
+      + '#hqa-entry-webpart .hqa-who b{color:#1d3557;}'
+      + '#hqa-entry-webpart .hqa-nav{display:flex;align-items:center;gap:8px;}'
+      + '#hqa-entry-webpart .hqa-wk{font-weight:700;font-size:13px;min-width:120px;text-align:center;}'
+      + '#hqa-entry-webpart .hqa-btn{border:0;border-radius:6px;padding:8px 15px;font-size:12.5px;font-weight:700;cursor:pointer;background:#1d3557;color:#fff;}'
+      + '#hqa-entry-webpart .hqa-btn:hover{background:#16304b;}'
+      + '#hqa-entry-webpart .hqa-btn:disabled{background:#94a3b8;cursor:not-allowed;}'
+      + '#hqa-entry-webpart .hqa-btn-sec{background:#fff;color:#1d3557;border:1px solid #cbd5e1;}'
+      + '#hqa-entry-webpart .hqa-btn-sec:hover{background:#f8fafc;}'
+      + '#hqa-entry-webpart .hqa-btn-sm{padding:5px 11px;font-size:12px;}'
+      + '#hqa-entry-webpart table{width:100%;border-collapse:collapse;font-size:12.5px;}'
+      + '#hqa-entry-webpart th{background:#f8fafc;padding:8px 6px;border-bottom:2px solid #d9e1ea;font-size:11px;text-transform:uppercase;letter-spacing:.3px;color:#475569;text-align:center;}'
+      + '#hqa-entry-webpart th.hqa-nm{text-align:left;min-width:170px;}'
+      + '#hqa-entry-webpart td{padding:4px 5px;border-bottom:1px solid #e5edf4;text-align:center;}'
+      + '#hqa-entry-webpart td.hqa-nm{text-align:left;}'
+      + '#hqa-entry-webpart .hqa-rk{color:#64748b;font-size:11px;}'
+      + '#hqa-entry-webpart select.hqa-cell{width:100%;min-width:104px;height:30px;border:1px solid #cbd5e1;border-radius:4px;font-size:11.5px;padding:2px 4px;background:#fff;color:#1f2937;}'
+      + '#hqa-entry-webpart select.hqa-cell:disabled{background:#f1f5f9;color:#64748b;cursor:not-allowed;}'
+      + '#hqa-entry-webpart .hqa-locked{background:#f8fafc;}'
+      + '#hqa-entry-webpart .hqa-hol{background:#fff7ed;color:#9a3412;font-size:11px;font-weight:700;padding:6px 2px;border-radius:4px;}'
+      + '#hqa-entry-webpart .hqa-na{background:#f1f5f9;color:#94a3b8;font-size:11px;padding:6px 2px;border-radius:4px;}'
+      + '#hqa-entry-webpart .hqa-dev{display:inline-block;width:6px;height:6px;border-radius:50%;background:#b45309;margin-left:4px;vertical-align:middle;}'
+      + '#hqa-entry-webpart .hqa-sub{font-size:10px;font-weight:700;padding:1px 6px;border-radius:9px;margin-left:6px;}'
+      + '#hqa-entry-webpart .hqa-sub-y{background:#dcfce7;color:#166534;}'
+      + '#hqa-entry-webpart .hqa-sub-n{background:#fef3c7;color:#92400e;}'
+      + '#hqa-entry-webpart .hqa-msg{margin-top:12px;font-size:13px;font-weight:600;min-height:18px;}'
+      + '#hqa-entry-webpart .hqa-msg.err{color:#b91c1c;}'
+      + '#hqa-entry-webpart .hqa-msg.ok{color:#166534;}'
+      + '#hqa-entry-webpart .hqa-warn{background:#fef3c7;border:1px solid #fcd34d;color:#78350f;padding:11px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;}'
+      + '#hqa-entry-webpart .hqa-info{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;padding:10px 13px;border-radius:8px;margin-bottom:14px;font-size:12.5px;line-height:1.6;}'
+      + '#hqa-entry-webpart .hqa-empty{padding:26px;text-align:center;color:#64748b;font-size:13px;}'
+      + '#hqa-entry-webpart .hqa-tot{font-size:11.5px;color:#475569;font-weight:700;}'
+      + '#hqa-entry-webpart a:focus-visible,#hqa-entry-webpart button:focus-visible,'
+      + '#hqa-entry-webpart select:focus-visible,#hqa-entry-webpart input:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '</style>';
+  }
+
+  function msg(t, k) {
+    var el = container.querySelector("#hqa-msg");
+    if (el) { el.innerHTML = t || ""; el.className = "hqa-msg" + (k ? " " + k : ""); }
+  }
+
+  /* ── load ──────────────────────────────────────────────────────────────── */
+  function loadRoster() {
+    return H.getAll(H.listUrl("roster") + "/items?$select=Id,Title,Branch,Rank,FirstName,Surname,Nation," +
+                    "PeStatus,EffFrom,EffTo,ChangeReason&$filter=IsActive eq 1 and Branch eq '" +
+                    H.odataStr(branch) + "'&$orderby=Surname&$top=5000")
+      .then(function (rows) { roster = rows.map(H.rosterRowToPerson); });
+  }
+
+  function loadWeek() {
+    cells = {}; rowIds = {}; rowTags = {};
+    return H.getAll(H.listUrl("week") + "/items?$select=Id,Title,PersonId,Branch,WeekISO," +
+                    "D1Planned,D2Planned,D3Planned,D4Planned,D5Planned,D6Planned,D7Planned," +
+                    "D1Actual,D2Actual,D3Actual,D4Actual,D5Actual,D6Actual,D7Actual," +
+                    "D1Remarks,D2Remarks,D3Remarks,D4Remarks,D5Remarks,D6Remarks,D7Remarks," +
+                    "D1From,D2From,D3From,D4From,D5From,D6From,D7From," +
+                    "D1To,D2To,D3To,D4To,D5To,D6To,D7To" +
+                    "&$filter=Branch eq '" + H.odataStr(branch) + "' and WeekISO eq '" + H.odataStr(week) + "'&$top=5000")
+      .then(function (rows) {
+        rows.forEach(function (r) {
+          cells[r.PersonId] = H.rowToCells(r, week);
+          rowIds[r.PersonId] = r.Id;
+        });
+        roster.forEach(function (p) { if (!cells[p.id]) cells[p.id] = {}; });
+      });
+  }
+
+  function loadSubmissions() {
+    submissions = {};
+    var ds = H.weekDates(week);
+    if (!ds.length) return Promise.resolve();
+    return H.getAll(H.listUrl("submission") + "/items?$select=Id,Branch,ReportDate,Status,SubmittedBy,SubmittedAt" +
+                    "&$filter=Branch eq '" + H.odataStr(branch) + "' and ReportDate ge '" + ds[0].iso +
+                    "' and ReportDate le '" + ds[6].iso + "'&$top=100")
+      .then(function (rows) {
+        rows.forEach(function (r) {
+          submissions[String(r.ReportDate).slice(0, 10)] =
+            { id: r.Id, status: r.Status || "OPEN", by: r.SubmittedBy || "", at: r.SubmittedAt || "" };
+        });
+      });
+  }
+
+  function statusOf(dateISO) {
+    var s = submissions[dateISO];
+    return s ? s.status : "OPEN";
+  }
+
+  /* ── render ────────────────────────────────────────────────────────────── */
+  function render() {
+    var days = H.weekDates(week);
+    var R = H.ref();
+    var today = H.toISO(new Date());
+
+    var h = styles() + '<div class="hqa-card">'
+      + '<h3 class="hqa-title">Attendance &mdash; ' + H.esc(branch) + '</h3>';
+
+    if (H.referenceFailed()) {
+      h += '<div class="hqa-warn">The <b>Attendance Reference</b> list could not be read, so the status '
+         + 'list is a minimal fallback. Fix that list before recording anything real.</div>';
+    }
+
+    h += '<div class="hqa-bar">'
+      + '<div class="hqa-who">Signed in as <b>' + H.esc(me.user.title || me.user.email) + '</b>'
+      + ' &middot; <b>' + H.esc(me.role === "G1_MANAGER" ? "G1 manager — may edit anything" : "branch officer") + '</b></div>'
+      + '<div class="hqa-nav">'
+      + '<button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" id="hqa-prev">&#9664;</button>'
+      + '<span class="hqa-wk">' + H.esc(week) + '</span>'
+      + '<button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" id="hqa-next">&#9654;</button>'
+      + '<button type="button" class="hqa-btn hqa-btn-sec hqa-btn-sm" id="hqa-this">This week</button>'
+      + '<select id="hqa-mode" style="height:32px;border:1px solid #cbd5e1;border-radius:5px;font-size:12px;padding:0 8px;">'
+      + '<option value="actual"' + (mode === "actual" ? " selected" : "") + '>Record ACTUAL</option>'
+      + '<option value="planned"' + (mode === "planned" ? " selected" : "") + '>Edit PLAN</option>'
+      + '</select></div></div>';
+
+    h += '<div class="hqa-info">' + (mode === "planned"
+      ? 'You are editing the <b>plan</b> — what you expect. When the week arrives you record what actually '
+        + 'happened as <b>actual</b>, and any difference shows a <span class="hqa-dev"></span> dot.'
+      : 'You are editing <b>actual</b> values — what is really happening. This is the normal daily mode.')
+      + '<br>A day you leave alone counts as <b>present</b>. Only absences need recording.</div>';
+
+    if (!roster.length) {
+      h += '<div class="hqa-empty">No one on the roster for ' + H.esc(branch) + '. '
+         + 'Add people on the <b>Roster</b> page first.</div><div id="hqa-msg" class="hqa-msg"></div></div>';
+      container.innerHTML = h; bind(); return;
+    }
+
+    /* header row: one column per day, with its submission state */
+    h += '<div style="overflow-x:auto;"><table><thead><tr><th class="hqa-nm">Person</th>';
+    days.forEach(function (d) {
+      var st = statusOf(d.iso);
+      var isToday = d.iso === today;
+      h += '<th' + (isToday ? ' style="background:#eff6ff;"' : '') + '>'
+        + d.label + '<br><span style="font-weight:400;font-size:10px;">' + d.iso.slice(5) + '</span>'
+        + (st === "SUBMITTED" ? '<span class="hqa-sub hqa-sub-y" title="Submitted">&#10004;</span>'
+           : (d.iso <= today ? '<span class="hqa-sub hqa-sub-n" title="Not submitted">&#9679;</span>' : ''))
+        + '</th>';
+    });
+    h += '</tr></thead><tbody>';
+
+    roster.forEach(function (p) {
+      h += '<tr><td class="hqa-nm"><b>' + H.esc(p.surname) + '</b> ' + H.esc(p.name)
+        + '<div class="hqa-rk">' + H.esc(p.rank) + ' &middot; ' + H.esc(p.nation)
+        + (H.isOutOfTop(p) ? ' &middot; <span style="color:#b45309;">' + H.esc(H.outOfTopKind(p)) + '</span>' : '')
+        + '</div></td>';
+
+      days.forEach(function (d, i) {
+        var c = (cells[p.id] || {})[d.iso] || {};
+        var resolved = H.resolveCell(c, p, d.iso);
+
+        if (resolved === "N/A") { h += '<td><div class="hqa-na">N/A</div></td>'; return; }
+        if (resolved === "HOLIDAY") {
+          h += '<td><div class="hqa-hol" title="' + H.esc(R.holidays[d.iso] || "Holiday") + '">HOL</div></td>';
+          return;
+        }
+
+        var lock = H.canEdit(me.role, d.iso, statusOf(d.iso));
+        var cur = mode === "actual" ? (c.actual || c.planned || "PRESENT") : (c.planned || "PRESENT");
+        var dev = H.isDeviation(c);
+
+        h += '<td' + (lock.ok ? '' : ' class="hqa-locked"') + '>'
+          + '<select class="hqa-cell" data-p="' + H.esc(p.id) + '" data-d="' + d.iso + '"'
+          + (lock.ok ? '' : ' disabled title="' + H.esc(lock.reason) + '"') + '>';
+        R.statuses.forEach(function (s) {
+          h += '<option value="' + H.esc(s.code) + '"' + (s.code === cur ? ' selected' : '') + '>' + H.esc(s.code) + '</option>';
+        });
+        h += '</select>' + (dev ? '<span class="hqa-dev" title="plan was ' + H.esc(c.planned) + '"></span>' : '') + '</td>';
+      });
+      h += '</tr>';
+    });
+
+    /* tally row */
+    h += '<tr style="background:#f8fafc;"><td class="hqa-nm hqa-tot">Present / absent</td>';
+    days.forEach(function (d) {
+      var t = H.dayTally(roster, cells, d.iso);
+      h += '<td class="hqa-tot">' + t.present + ' / ' + t.absent + '</td>';
+    });
+    h += '</tr></tbody></table></div>';
+
+    /* actions */
+    var todayStatus = statusOf(today);
+    var todayInWeek = days.filter(function (d) { return d.iso === today; }).length > 0;
+
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;">'
+      + '<div style="font-size:12px;color:#64748b;">'
+      + (submissions[today]
+          ? ('Today: <b>' + H.esc(todayStatus) + '</b>'
+             + (submissions[today].by ? ' by ' + H.esc(submissions[today].by) : '')
+             + (submissions[today].at ? ' at ' + H.esc(String(submissions[today].at).slice(11, 16)) : ''))
+          : 'Today is not submitted yet.')
+      + '</div><div style="display:flex;gap:10px;">'
+      + '<button type="button" class="hqa-btn hqa-btn-sec" id="hqa-plan">Prepare next week</button>'
+      + '<button type="button" class="hqa-btn hqa-btn-sec" id="hqa-save"' + (dirty ? '' : ' disabled') + '>Save</button>'
+      + '<button type="button" class="hqa-btn" id="hqa-submit"'
+      + ((!todayInWeek || todayStatus === "SUBMITTED") ? ' disabled' : '') + '>Submit today</button>'
+      + '</div></div>';
+
+    h += '<div id="hqa-msg" class="hqa-msg"></div></div>';
+    container.innerHTML = h;
+    bind();
+  }
+
+  /* ── edit ──────────────────────────────────────────────────────────────── */
+  function onCellChange(personId, dateISO, value) {
+    if (!cells[personId]) cells[personId] = {};
+    var c = cells[personId][dateISO] || (cells[personId][dateISO] = { planned: "", actual: "", remarks: "", from: "", to: "" });
+    if (mode === "actual") c.actual = value; else c.planned = value;
+
+    /* A status flagged remarks:true is meaningless without them — ask now, not at submit. */
+    var s = H.statusByCode(value);
+    if (s && s.remarks && !c.remarks) {
+      var r = window.prompt(value + " needs a remark (course, mission, location):", "");
+      c.remarks = r ? String(r).trim() : "";
+    }
+    dirty = true;
+    var btn = container.querySelector("#hqa-save");
+    if (btn) btn.disabled = false;
+    msg("Unsaved changes.", "");
+  }
+
+  /* One item per person per week. A person with nothing recorded yet has no row,
+     so the first save creates it and later saves update it under its ETag. */
+  function save() {
+    msg("Saving…");
+    var writes = roster.map(function (p) {
+      var payload = H.cellsToRow(cells[p.id] || {}, week);
+      payload.PersonId = p.id;
+      payload.Branch = branch;
+      payload.WeekISO = week;
+      payload.Title = p.id + ":" + week;
+      var id = rowIds[p.id];
+      return id ? H.update("week", id, payload, rowTags[p.id])
+                : H.create("week", payload).then(function (res) {
+                    if (res && res.d && res.d.Id) rowIds[p.id] = res.d.Id;
+                  });
+    });
+    return Promise.all(writes)
+      .then(function () { dirty = false; msg("Saved.", "ok"); render(); })
+      .catch(function (e) {
+        if (e === "__conflict__") {
+          msg("Someone else changed this week while you were editing. Reloading so you do not overwrite them…", "err");
+          return reload();
+        }
+        msg("Save failed: " + String(e), "err");
+      });
+  }
+
+  /* Submitting stamps the day and locks it for the branch. The timestamp is what
+     the G1 Readiness view compares against the report time. */
+  function submitToday() {
+    var today = H.toISO(new Date());
+    var missing = 0;
+    roster.forEach(function (p) {
+      if (H.isOutOfTop(p)) return;
+      var c = (cells[p.id] || {})[today];
+      var resolved = H.resolveCell(c, p, today);
+      var s = H.statusByCode(resolved);
+      if (s && s.remarks && !(c && c.remarks)) missing++;
+    });
+    if (missing) { msg(missing + " entr" + (missing === 1 ? "y needs a remark" : "ies need remarks") + " before you can submit.", "err"); return; }
+
+    if (!window.confirm("Submit the attendance for " + branch + ", " + today + "?\n\n"
+        + "After this you can no longer change today — only G1 can.\n"
+        + "Check the sheet once more before confirming.")) return;
+
+    var run = dirty ? save() : Promise.resolve();
+    run.then(function () {
+      var payload = {
+        Title: branch + ":" + today, Branch: branch, ReportDate: today,
+        Status: "SUBMITTED", SubmittedBy: me.user.title || me.user.email,
+        SubmittedAt: new Date().toISOString()
+      };
+      var ex = submissions[today];
+      return ex ? H.update("submission", ex.id, payload) : H.create("submission", payload);
+    })
+    .then(loadSubmissions)
+    .then(function () { render(); msg("Submitted. Today is now locked for the branch.", "ok"); })
+    .catch(function (e) { msg("Submit failed: " + String(e), "err"); });
+  }
+
+  /* Fills next week's plan with PRESENT so the officer only marks the exceptions. */
+  function prepareNextWeek() {
+    var nw = H.shiftWeek(H.currentWeekString(), 1);
+    week = nw; mode = "planned";
+    msg("Loading next week…");
+    loadWeek().then(loadSubmissions).then(function () {
+      H.weekDates(nw).forEach(function (d) {
+        roster.forEach(function (p) {
+          var r = H.resolveCell((cells[p.id] || {})[d.iso], p, d.iso);
+          if (r === "N/A" || r === "HOLIDAY") return;
+          if (!cells[p.id]) cells[p.id] = {};
+          var c = cells[p.id][d.iso] || (cells[p.id][d.iso] = { planned: "", actual: "", remarks: "", from: "", to: "" });
+          if (!c.planned) { c.planned = "PRESENT"; dirty = true; }
+        });
+      });
+      render();
+      msg("Next week's plan. Mark the leaves and TDY you expect, then <b>Save</b>.", "");
+    }).catch(function (e) { msg(String(e), "err"); });
+  }
+
+  function reload() {
+    return loadWeek().then(loadSubmissions).then(function () { dirty = false; render(); });
+  }
+
+  function go(delta) {
+    if (dirty && !window.confirm("You have unsaved changes. Leave them?")) return;
+    week = delta === 0 ? H.currentWeekString() : H.shiftWeek(week, delta);
+    mode = week > H.currentWeekString() ? "planned" : "actual";
+    msg("Loading…");
+    reload().catch(function (e) { msg(String(e), "err"); });
+  }
+
+  function bind() {
+    var p = container.querySelector("#hqa-prev"); if (p) p.addEventListener("click", function () { go(-1); });
+    var n = container.querySelector("#hqa-next"); if (n) n.addEventListener("click", function () { go(1); });
+    var t = container.querySelector("#hqa-this"); if (t) t.addEventListener("click", function () { go(0); });
+    var m = container.querySelector("#hqa-mode");
+    if (m) m.addEventListener("change", function () { mode = this.value; render(); });
+    var s = container.querySelector("#hqa-save"); if (s) s.addEventListener("click", save);
+    var sb = container.querySelector("#hqa-submit"); if (sb) sb.addEventListener("click", submitToday);
+    var pn = container.querySelector("#hqa-plan"); if (pn) pn.addEventListener("click", prepareNextWeek);
+
+    container.querySelectorAll("select.hqa-cell").forEach(function (sel) {
+      sel.addEventListener("change", function () {
+        onCellChange(sel.getAttribute("data-p"), sel.getAttribute("data-d"), sel.value);
+      });
+    });
+  }
+
+  /* ── start ─────────────────────────────────────────────────────────────── */
+  container.innerHTML = styles() + '<div class="hqa-card"><div class="hqa-empty">Loading…</div></div>';
+  week = H.currentWeekString();
+  mode = "actual";
+
+  H.loadReference()
+    .then(function () { return H.whoAmI(); })
+    .then(function (who) {
+      me = who;
+      if (!me.role) {
+        container.innerHTML = styles() + '<div class="hqa-card"><h3 class="hqa-title">Attendance</h3>'
+          + '<div class="hqa-warn"><b>You are not registered as a branch officer.</b><br>'
+          + 'Your account (' + H.esc(me.user.email || "unknown") + ') is not in the <b>Attendance Officers</b> list, '
+          + 'so this page does not know which branch to show. Ask G1 to add you.</div></div>';
+        return;
+      }
+      if (me.role === "BSO") branch = me.branch;
+      else {
+        /* A G1 manager opening the entry page picks a branch; the dashboard is the
+           read-across view. */
+        branch = (H.ref().branches[0] || {}).code || "";
+      }
+      if (!branch) {
+        container.innerHTML = styles() + '<div class="hqa-card"><h3 class="hqa-title">Attendance</h3>'
+          + '<div class="hqa-warn">No branch is assigned to your account, and the reference list has none '
+          + 'either. Check <b>Attendance Officers</b> and <b>Attendance Reference</b>.</div></div>';
+        return;
+      }
+      return loadRoster().then(loadWeek).then(loadSubmissions).then(render);
+    })
+    .catch(function (e) {
+      container.innerHTML = styles() + '<div class="hqa-card"><h3 class="hqa-title">Attendance</h3>'
+        + '<div class="hqa-warn">Could not start: ' + H.esc(String(e)) + '</div></div>';
+    });
+
+  window.addEventListener("beforeunload", function (e) {
+    if (dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+})();
+</script>

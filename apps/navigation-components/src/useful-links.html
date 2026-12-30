@@ -1,0 +1,177 @@
+
+<div id="hqp-working-links-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-working-links-webpart");
+  if (!container) return;
+
+  container.innerHTML = `
+  <style>
+    #hqp-working-links-webpart,
+    #hqp-working-links-webpart *{
+      box-sizing:border-box;
+      font-family:"Segoe UI", Arial, sans-serif;
+    }
+
+    #hqp-working-links-webpart{
+      width:100%;
+    }
+
+    #hqp-working-links-webpart .hqp-section-title{
+      font-size:14px;
+      font-weight:700;
+      margin:0 0 15px 0;
+      border-left:4px solid #4ea8de;
+      padding-left:10px;
+      color:#1d3557;
+      letter-spacing:0.5px;
+    }
+
+    #hqp-working-links-webpart .hqp-card{
+      background:#fff;
+      padding:25px;
+      border-radius:8px;
+      border-top:4px solid #1d3557;
+      box-shadow:0 8px 20px rgba(0,0,0,0.06);
+    }
+
+    #hqp-working-links-webpart .hqp-list-card{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      align-items:stretch;
+    }
+
+    #hqp-working-links-webpart .hqp-dropdown{
+      width:100%;
+      display:flex;
+      flex-direction:column;
+      margin:0;
+      padding:0;
+    }
+
+    #hqp-working-links-webpart .hqp-dropdown-btn,
+
+    #hqp-working-links-webpart .hqp-dropdown-btn:hover,
+    #hqp-working-links-webpart .hqp-static-link:hover{
+      background:#274c77;
+    }
+
+    #hqp-working-links-webpart .hqp-dropdown-content{
+      display:none;
+      flex-direction:column;
+      background:#f1f5f9;
+      border-radius:4px;
+      margin-top:5px;
+      overflow:hidden;
+    }
+
+    #hqp-working-links-webpart .hqp-dropdown.open .hqp-dropdown-content{
+      display:flex;
+    }
+
+    #hqp-working-links-webpart .hqp-dropdown-content a{
+      padding:8px;
+      font-size:14px;
+      text-decoration:none;
+      color:#1f2933;
+      background:#e2e8f0;
+      border-bottom:1px solid #cbd5e1;
+      text-align:center;
+      transition:0.2s;
+    }
+
+    #hqp-working-links-webpart .hqp-dropdown-content a:hover{
+      background:#d1d9e6;
+    }
+        .hqp-dropdown-btn[disabled]{opacity:.5;cursor:not-allowed;}
+
+      #hqp-working-links-webpart a:focus-visible,
+      #hqp-working-links-webpart button:focus-visible,
+      #hqp-working-links-webpart input:focus-visible,
+      #hqp-working-links-webpart select:focus-visible,
+      #hqp-working-links-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+  <div class="hqp-section">
+    <h3 class="hqp-section-title">USEFUL LINKS</h3>
+
+    <div class="hqp-card hqp-list-card"; >
+
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn">ORDERS▾</button>
+        <div class="hqp-dropdown-content">
+          <a href="/your-site/orders/SitePages/Home.aspx">Orders</a>
+          <a href="/your-site/flow_chart_r2/SitePages/Home.aspx">Incidents Handling Procedure</a>
+        </div>
+      </div>
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn hqp-nav-btn" data-href="/your-site/SitePages/Reports%20and%20Returns.aspx">Reports & Returns</button>
+      </div>
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn hqp-nav-btn" data-href="/your-site/J2/RFI/SitePages/Home.aspx">RFI</button>
+      </div>
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn">JSDEP▾</button>
+        <div class="hqp-dropdown-content">
+          <a href="/your-site/G3/JSDEPSite/_layouts/15/start.aspx#/SitePages/Home.aspx?RootFolder=%2fyour-site%2fG3%2FJSDEPSite%2FShared%20Documents%2F3%20OVERLAYS%20REPOSITORY%20EXERCISE">Layer Repository</a>
+          <a href="http://sdep.example.org:4201/">COP</a>
+        </div>
+      </div>
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn hqp-nav-btn" disabled title="No link configured yet">JOCWATCH</button>
+      </div>
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn">SAB▾</button>
+        <div class="hqp-dropdown-content">
+          <a href="/your-site/G3/SitePages/SAB.aspx">Video Conference </a>
+          <a href="/your-site/TOC_MAIN/Previous%20SAB/Forms/AllItems.aspx">Files Repository</a>
+          <a href="/your-site/TOC_MAIN/SAB%20Build%20Up/Forms/AllItems.aspx">Build-Up</a>
+        </div>
+      </div>
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn">PHONE DIRECTORY▾</button>
+        <div class="hqp-dropdown-content">
+          <a href="/your-site/personnel_registry/SitePages/Phone%20Directory.aspx">Phone Directory</a>
+          <a href="/your-site/personnel_registry/SitePages/Home.aspx">Personnel Registry</a>
+        </div>
+       </div>
+
+
+      <div class="hqp-dropdown">
+        <button type="button" class="hqp-dropdown-btn hqp-nav-btn" data-href="https://cis-tickets.example.org/Requests/SitePages/Home.aspx">CIS Ticket System</button>
+      </div>
+
+    </div>
+  </div>
+  `;
+
+  var dropdowns = container.querySelectorAll(".hqp-dropdown");
+
+  dropdowns.forEach(function(drop){
+    var btn = drop.querySelector(".hqp-dropdown-btn");
+    if(!btn) return;
+
+btn.addEventListener("click", function() {
+var url = btn.getAttribute("data-href");
+if(url) {
+window.open(url, "_blank");
+}});
+
+    btn.addEventListener("click", function(){
+      drop.classList.toggle("open");
+    });
+  });
+})();
+</script>

@@ -1,0 +1,91 @@
+<!-- ============================================================================
+     ICL :: CONTACT MANAGER(S) BUTTON  —  v1
+     Drop-in snippet. Paste on ANY SitePage (Script Editor / Embed / the same
+     way Script1/2/3 are deployed). When clicked it opens Outlook with the
+     manager(s) pre-filled as recipients. The button label shows the name(s).
+
+     => To use on a page: paste the whole block, then edit only the CONFIG.
+     ============================================================================ -->
+     <div id="hqp-mail-manager-webpart"></div>
+     <script>
+     (function(){
+       /* ======================= CONFIG — edit this only ======================= */
+       var MANAGERS = [
+         { name: "NIKOULES Perikles", email: "p.nikoules@example.org" }
+         // Add more lines for MULTIPLE recipients, e.g.:
+         ,{ name: "DOE John", email: "deputy@example.org" }
+         ,{ name: "ROE Jane", email: "manager@example.org" }
+       ];
+
+       var LABEL_PREFIX = "Manager";      // auto becomes "Managers" when more than one
+       var CUSTOM_LABEL = "";             // optional: force a fixed label, e.g. "Managers of G1". Leave "" for auto.
+
+       var SUBJECT = "Reports & Returns";        // email subject
+       var BODY    = "Dear {firstNames},\n\n";        // {names} = full names, {firstNames} = first words
+
+       var SEPARATOR = "; ";   // recipient separator. If Outlook puts everyone on ONE line, change to ";"
+       var POSITION  = "bottom-right";   // bottom-right | bottom-left | top-right | top-left
+       /* ======================================================================= */
+
+       var host = document.getElementById("hqp-mail-manager-webpart");
+       if(!host || host.getAttribute("data-built")==="1") return;   // guard against double-inject
+       host.setAttribute("data-built","1");
+
+       // Keep only managers that actually have an email
+       var valid = MANAGERS.filter(function(m){ return m && m.email && m.email.trim(); });
+       if(!valid.length){ host.innerHTML = ""; return; }
+
+       var names      = valid.map(function(m){ return m.name || m.email; });
+       var firstNames = names.map(function(n){ return String(n).trim().split(/\s+/)[0]; });
+       var emails     = valid.map(function(m){ return m.email.trim(); }).join(SEPARATOR);
+
+       // Button text
+       var prefix = CUSTOM_LABEL ? "" : (valid.length>1 ? LABEL_PREFIX+"s" : LABEL_PREFIX);
+       var label  = CUSTOM_LABEL || (prefix + ": " + names.join(", "));
+
+       // Build mailto
+       function mailtoUrl(){
+         var subject = encodeURIComponent(SUBJECT);
+         var body    = encodeURIComponent(
+           BODY.replace("{names}", names.join(", "))
+               .replace("{firstNames}", firstNames.join(", "))
+         );
+         return "mailto:" + emails + "?subject=" + subject + "&body=" + body;
+       }
+
+       // Position
+       var pos = { "bottom-right":"bottom:22px;right:22px;",
+                   "bottom-left" :"bottom:22px;left:22px;",
+                   "top-right"   :"top:22px;right:22px;",
+                   "top-left"    :"top:22px;left:22px;" }[POSITION] || "bottom:22px;right:22px;";
+
+       // Styles (scoped, theme-matched to ICL)
+       var css =
+         "#icl-mc-btn{position:fixed;"+pos+"z-index:99999;display:inline-flex;align-items:center;gap:9px;"+
+           "max-width:340px;padding:11px 18px;border:none;cursor:pointer;border-radius:11px;"+
+           "font-family:'Segoe UI', Arial, sans-serif;font-size:13px;font-weight:600;letter-spacing:.3px;color:#eaf4ff;"+
+           "background:linear-gradient(135deg,#0a4da2,#072d63);box-shadow:0 6px 20px rgba(4,28,70,.45),0 0 0 1px rgba(91,184,255,.25) inset;"+
+           "transition:transform .15s ease,box-shadow .15s ease,filter .15s ease;}"+
+         "#icl-mc-btn:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 10px 28px rgba(4,28,70,.55),0 0 0 1px rgba(91,184,255,.45) inset;}"+
+         "#icl-mc-btn:active{transform:translateY(0);}"+
+         "#icl-mc-btn:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}"+
+         "#icl-mc-btn .icl-mc-ico{font-size:15px;line-height:1;flex-shrink:0;}"+
+         "#icl-mc-btn .icl-mc-txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}"+
+         "@media print{#icl-mc-btn{display:none!important;}}";
+
+       var style = document.createElement("style");
+       style.textContent = css;
+       document.head.appendChild(style);
+
+       // Build button
+       var btn = document.createElement("button");
+       btn.id = "icl-mc-btn";
+       btn.type = "button";
+       btn.title = "Email " + (valid.length>1 ? "managers: " : "manager: ") + names.join(", ");
+       btn.innerHTML = "<span class='icl-mc-ico'>&#9993;</span><span class='icl-mc-txt'>"+
+                       label.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")+"</span>";
+       btn.addEventListener("click", function(){ window.location.href = mailtoUrl(); });
+
+       host.appendChild(btn);
+     })();
+     </script>

@@ -1,0 +1,432 @@
+<div id="hqp-phone-dir-webpart-legacy"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-phone-dir-webpart-legacy");
+  if (!container) return;
+
+  var LIST_TITLE = "Personnel Registry";
+  var allItems = [];
+
+  function getWebUrl() {
+    return window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl
+      ? _spPageContextInfo.webAbsoluteUrl
+      : location.origin;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function getSharePointError(xhr) {
+    try {
+      var json = JSON.parse(xhr.responseText);
+      if (json && json.error && json.error.message && json.error.message.value) {
+        return json.error.message.value;
+      }
+    } catch (e) {}
+    return "HTTP " + xhr.status + " - " + xhr.statusText;
+  }
+
+  function buildFullName(item) {
+    return [
+      item.FirstName,
+      item.LastName
+    ].filter(Boolean).join(" ");
+  }
+
+  function uniqueSorted(arr) {
+    var seen = {};
+    arr.forEach(function (v) {
+      if (v) seen[v] = true;
+    });
+    return Object.keys(seen).sort(function (a, b) {
+      return a.localeCompare(b);
+    });
+  }
+
+  function populateSelect(el, values, placeholder) {
+    if (!el) return;
+
+    var saved = el.value;
+
+    el.innerHTML =
+      '<option value="">' + escapeHtml(placeholder) + '</option>' +
+      values.map(function (v) {
+        return '<option value="' + escapeHtml(v) + '"' +
+          (v === saved ? " selected" : "") + '>' +
+          escapeHtml(v) +
+          '</option>';
+      }).join("");
+  }
+
+  function loadItems() {
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" +
+      encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+      "')/items?$select=Id,Title,FirstName,MiddleName,LastName,SecondLastName," +
+      "RankCode,RankOrder,Division,Branch,PrimaryDutyShort,ExtraDuties," +
+      "PhoneUnclassified,PhoneClassified,TentNumber,ExerciseEmail,DisplayName," +
+      "SubmissionStatus,IsActive" +
+      "&$filter=IsActive eq 'Active'" +
+      "&$top=5000";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allItems = data.d && data.d.results ? data.d.results : [];
+          initFilters();
+          renderDirectory();
+        } catch (e) {
+          showError("Failed to parse directory data.");
+        }
+      } else {
+        showError(getSharePointError(xhr));
+      }
+    };
+
+    xhr.onerror = function () {
+      showError("Network error while loading directory.");
+    };
+
+    xhr.send();
+  }
+
+  function initFilters() {
+    var divs = uniqueSorted(allItems.map(function (i) { return i.Division || ""; }).filter(Boolean));
+    var brs = uniqueSorted(allItems.map(function (i) { return i.Branch || ""; }).filter(Boolean));
+    var duties = uniqueSorted(allItems.map(function (i) { return i.PrimaryDutyShort || ""; }).filter(Boolean));
+
+    populateSelect(container.querySelector("#hqpd-filter-div"), divs, "All Divisions");
+    populateSelect(container.querySelector("#hqpd-filter-branch"), brs, "All Branches");
+    populateSelect(container.querySelector("#hqpd-filter-duty"), duties, "All Duties");
+  }
+
+  function getFiltered() {
+    var search = (container.querySelector("#hqpd-search").value || "").trim().toLowerCase();
+    var div = container.querySelector("#hqpd-filter-div").value;
+    var branch = container.querySelector("#hqpd-filter-branch").value;
+    var duty = container.querySelector("#hqpd-filter-duty").value;
+
+    return allItems.filter(function (item) {
+      if (search) {
+        var fn = (item.FirstName || "").toLowerCase();
+        var ln = (item.LastName || "").toLowerCase();
+        var dn = (item.DisplayName || "").toLowerCase();
+
+        if (
+          fn.indexOf(search) === -1 &&
+          ln.indexOf(search) === -1 &&
+          dn.indexOf(search) === -1
+        ) {
+          return false;
+        }
+      }
+
+      if (div && item.Division !== div) return false;
+      if (branch && item.Branch !== branch) return false;
+      if (duty && item.PrimaryDutyShort !== duty) return false;
+
+      return true;
+    }).sort(function (a, b) {
+      if ((a.Division || "") !== (b.Division || "")) {
+        return (a.Division || "").localeCompare(b.Division || "");
+      }
+
+      if ((a.Branch || "") !== (b.Branch || "")) {
+        return (a.Branch || "").localeCompare(b.Branch || "");
+      }
+
+      var ra = Number(a.RankOrder || 0);
+      var rb = Number(b.RankOrder || 0);
+
+      if (ra !== rb) return rb - ra;
+
+      return (a.LastName || "").localeCompare(b.LastName || "");
+    });
+  }
+
+  function renderDirectory() {
+    var filtered = getFiltered();
+    var content = container.querySelector("#hqpd-content");
+    var countBox = container.querySelector("#hqpd-count");
+
+    if (!content) return;
+    if (countBox) countBox.textContent = filtered.length + " result(s)";
+
+    if (!filtered.length) {
+      content.innerHTML = '<div class="hqpd-empty">No records found.</div>';
+      return;
+    }
+
+    var grouped = {};
+
+    filtered.forEach(function (item) {
+      var div = item.Division || "Unassigned";
+      var branch = item.Branch || "Unassigned";
+
+      if (!grouped[div]) grouped[div] = {};
+      if (!grouped[div][branch]) grouped[div][branch] = [];
+
+      grouped[div][branch].push(item);
+    });
+
+    var html = Object.keys(grouped).sort().map(function (div) {
+      return '<div class="hqpd-div-block">' +
+        '<div class="hqpd-div-title">' + escapeHtml(div) + '</div>' +
+        Object.keys(grouped[div]).sort().map(function (branch) {
+          var persons = grouped[div][branch];
+
+          return '<div class="hqpd-branch-block">' +
+            '<div class="hqpd-branch-title">' + escapeHtml(branch) + '</div>' +
+            '<div class="hqpd-table-wrap">' +
+              '<table class="hqpd-table">' +
+                '<thead>' +
+                  '<tr>' +
+                    '<th>Name</th>' +
+                    '<th>Rank</th>' +
+                    '<th>Duty</th>' +
+                    '<th>Extra Duties</th>' +
+                    '<th>Phone (U)</th>' +
+                    '<th>Phone (C)</th>' +
+                    '<th>Tent</th>' +
+                    '<th>Email</th>' +
+                  '</tr>' +
+                '</thead>' +
+                '<tbody>' +
+                  persons.map(function (item) {
+                    return '<tr>' +
+                      '<td>' +
+                        '<div class="hqpd-name-main">' + escapeHtml(buildFullName(item)) + '</div>' +
+                        '<div class="hqpd-name-sub">' + escapeHtml(item.DisplayName || "") + '</div>' +
+                      '</td>' +
+                      '<td>' + escapeHtml(item.RankCode || "") + '</td>' +
+                      '<td>' + escapeHtml(item.PrimaryDutyShort || "") + '</td>' +
+                      '<td style="font-size:12px;">' + escapeHtml(item.ExtraDuties || "") + '</td>' +
+                      '<td>' + escapeHtml(item.PhoneUnclassified || "") + '</td>' +
+                      '<td>' + escapeHtml(item.PhoneClassified || "") + '</td>' +
+                      '<td>' + escapeHtml(item.TentNumber || "") + '</td>' +
+                      '<td style="font-size:12px;">' + escapeHtml(item.ExerciseEmail || "") + '</td>' +
+                    '</tr>';
+                  }).join("") +
+                '</tbody>' +
+              '</table>' +
+            '</div>' +
+          '</div>';
+        }).join("") +
+      '</div>';
+    }).join("");
+
+    content.innerHTML = html;
+  }
+
+  function showError(msg) {
+    var content = container.querySelector("#hqpd-content");
+    if (content) {
+      content.innerHTML = '<div class="hqpd-error">' + escapeHtml(msg) + '</div>';
+    }
+  }
+
+  function openPrint() {
+    var filtered = getFiltered();
+    var grouped = {};
+
+    filtered.forEach(function (item) {
+      var div = item.Division || "Unassigned";
+      var branch = item.Branch || "Unassigned";
+
+      if (!grouped[div]) grouped[div] = {};
+      if (!grouped[div][branch]) grouped[div][branch] = [];
+
+      grouped[div][branch].push(item);
+    });
+
+    var html =
+      '<!DOCTYPE html>' +
+      '<html>' +
+      '<head>' +
+        '<title>EXERCISE Phone Directory</title>' +
+        '<style>' +
+          'body{font-family:Arial,sans-serif;margin:20px;font-size:11px;color:#111827;}' +
+          'h1{font-size:18px;margin:0 0 4px;color:#1d3557;}' +
+          '.meta{font-size:10px;color:#666;margin-bottom:16px;}' +
+          '.div-title{background:#1d3557;color:#fff;padding:8px 10px;font-size:14px;font-weight:700;margin-top:20px;}' +
+          '.branch-title{background:#eef4f9;color:#1d3557;padding:5px 8px;font-weight:700;border-left:3px solid #4ea8de;margin:10px 0 6px;}' +
+          'table{width:100%;border-collapse:collapse;margin-bottom:12px;}' +
+          'th,td{border:1px solid #d1d5db;padding:5px 7px;text-align:left;vertical-align:top;}' +
+          'th{background:#f8fafc;font-size:10px;text-transform:uppercase;}' +
+          '.sub{color:#64748b;font-size:9px;margin-top:2px;}' +
+          '@media print{body{margin:10mm;}}' +
+        /* Keyboard focus must stay visible. */
+        '#hqp-phone-dir-webpart-legacy a:focus-visible,#hqp-phone-dir-webpart-legacy button:focus-visible,#hqp-phone-dir-webpart-legacy input:focus-visible,' +
+        '#hqp-phone-dir-webpart-legacy select:focus-visible,#hqp-phone-dir-webpart-legacy textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}' +
+        '</style>' +
+      '</head>' +
+      '<body>' +
+        '<h1>EXERCISE Phone Directory</h1>' +
+        '<div class="meta">Generated: ' + escapeHtml(new Date().toLocaleString()) + ' | Records: ' + filtered.length + '</div>' +
+        Object.keys(grouped).sort().map(function (div) {
+          return '<div class="div-title">' + escapeHtml(div) + '</div>' +
+            Object.keys(grouped[div]).sort().map(function (branch) {
+              return '<div class="branch-title">' + escapeHtml(branch) + '</div>' +
+                '<table>' +
+                  '<thead>' +
+                    '<tr>' +
+                      '<th>Name</th>' +
+                      '<th>Rank</th>' +
+                      '<th>Duty</th>' +
+                      '<th>Phone (U)</th>' +
+                      '<th>Phone (C)</th>' +
+                      '<th>Tent</th>' +
+                      '<th>Email</th>' +
+                    '</tr>' +
+                  '</thead>' +
+                  '<tbody>' +
+                    grouped[div][branch].map(function (item) {
+                      return '<tr>' +
+                        '<td>' +
+                          escapeHtml(buildFullName(item)) +
+                          '<div class="sub">' + escapeHtml(item.DisplayName || "") + '</div>' +
+                        '</td>' +
+                        '<td>' + escapeHtml(item.RankCode || "") + '</td>' +
+                        '<td>' + escapeHtml(item.PrimaryDutyShort || "") + '</td>' +
+                        '<td>' + escapeHtml(item.PhoneUnclassified || "") + '</td>' +
+                        '<td>' + escapeHtml(item.PhoneClassified || "") + '</td>' +
+                        '<td>' + escapeHtml(item.TentNumber || "") + '</td>' +
+                        '<td>' + escapeHtml(item.ExerciseEmail || "") + '</td>' +
+                      '</tr>';
+                    }).join("") +
+                  '</tbody>' +
+                '</table>';
+            }).join("");
+        }).join("") +
+      '</body>' +
+      '</html>';
+
+    var printWindow = window.open("", "_blank");
+    if (!printWindow) return;
+
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+
+    setTimeout(function () {
+      printWindow.print();
+    }, 500);
+  }
+
+  function renderShell() {
+    container.innerHTML =
+      '<style>' +
+      '#hqp-phone-dir-webpart-legacy,#hqp-phone-dir-webpart-legacy *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}' +
+      '#hqp-phone-dir-webpart-legacy{width:100%;}' +
+      '.hqpd-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}' +
+      '.hqpd-section-title{font-size:14px;font-weight:700;margin:0 0 15px;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}' +
+      '.hqpd-filters{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:14px;margin-bottom:18px;}' +
+      '.hqpd-field{display:flex;flex-direction:column;gap:6px;}' +
+      '.hqpd-label{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.4px;}' +
+      '.hqpd-input,.hqpd-select{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:9px 12px;font-size:14px;color:#1f2937;background:#fff;}' +
+      '.hqpd-input:focus,.hqpd-select:focus{outline:none;border-color:#4ea8de;box-shadow:0 0 0 3px rgba(78,168,222,.15);}' +
+      '.hqpd-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;}' +
+      '.hqpd-btn-group{display:flex;gap:10px;flex-wrap:wrap;}' +
+      '.hqpd-btn{min-width:120px;background:#1d3557;color:#fff;padding:9px 16px;border-radius:4px;font-size:12px;border:none;cursor:pointer;font-weight:700;text-transform:uppercase;letter-spacing:.3px;transition:.2s;}' +
+      '.hqpd-btn:hover{background:#274c77;}' +
+      '.hqpd-btn-secondary{background:#6c757d;}' +
+      '.hqpd-btn-secondary:hover{background:#5a6268;}' +
+      '.hqpd-count{font-size:13px;color:#475569;font-weight:600;}' +
+      '.hqpd-div-block{margin-bottom:26px;}' +
+      '.hqpd-div-title{background:#1d3557;color:#fff;padding:12px 14px;border-radius:6px;font-size:16px;font-weight:700;margin-bottom:12px;}' +
+      '.hqpd-branch-block{margin-bottom:16px;}' +
+      '.hqpd-branch-title{font-size:13px;font-weight:700;margin:0 0 10px;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;text-transform:uppercase;letter-spacing:.4px;}' +
+      '.hqpd-table-wrap{border:1px solid #d9e1ea;border-radius:6px;overflow-x:auto;background:#fff;}' +
+      '.hqpd-table{width:100%;border-collapse:collapse;}' +
+      '.hqpd-table th,.hqpd-table td{padding:11px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e6edf3;font-size:13px;}' +
+      '.hqpd-table th{color:#6b7280;font-weight:700;background:#f8fafc;text-transform:uppercase;font-size:11px;letter-spacing:.4px;}' +
+      '.hqpd-name-main{font-weight:700;color:#1f2937;margin-bottom:3px;}' +
+      '.hqpd-name-sub{color:#64748b;font-size:11px;}' +
+      '.hqpd-empty{padding:18px;border-radius:6px;background:#f8fafc;border:1px solid #d9e1ea;color:#475569;font-size:14px;}' +
+      '.hqpd-error{padding:18px;border-radius:6px;background:#fff6f6;border:1px solid #f1b8b8;color:#8b1e1e;font-size:14px;}' +
+      '@media(max-width:1100px){.hqpd-filters{grid-template-columns:repeat(2,1fr);}}' +
+      '@media(max-width:680px){.hqpd-filters{grid-template-columns:1fr;}}' +
+      '</style>' +
+
+      '<h3 class="hqpd-section-title">Phone Directory</h3>' +
+      '<div class="hqpd-card">' +
+        '<div class="hqpd-filters">' +
+          '<div class="hqpd-field">' +
+            '<label class="hqpd-label">Search</label>' +
+            '<input type="text" class="hqpd-input" id="hqpd-search" placeholder="Name, surname, display name...">' +
+          '</div>' +
+
+          '<div class="hqpd-field">' +
+            '<label class="hqpd-label">Division</label>' +
+            '<select class="hqpd-select" id="hqpd-filter-div"></select>' +
+          '</div>' +
+
+          '<div class="hqpd-field">' +
+            '<label class="hqpd-label">Branch</label>' +
+            '<select class="hqpd-select" id="hqpd-filter-branch"></select>' +
+          '</div>' +
+
+          '<div class="hqpd-field">' +
+            '<label class="hqpd-label">Primary Duty</label>' +
+            '<select class="hqpd-select" id="hqpd-filter-duty"></select>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="hqpd-toolbar">' +
+          '<div class="hqpd-btn-group">' +
+            '<button class="hqpd-btn hqpd-btn-secondary" id="hqpd-clear">Clear Filters</button>' +
+            '<button class="hqpd-btn" id="hqpd-print">Print / Save PDF</button>' +
+          '</div>' +
+          '<div class="hqpd-count" id="hqpd-count">Loading...</div>' +
+        '</div>' +
+
+        '<div id="hqpd-content"><div class="hqpd-empty">Loading directory...</div></div>' +
+      '</div>';
+
+    [
+      "#hqpd-search",
+      "#hqpd-filter-div",
+      "#hqpd-filter-branch",
+      "#hqpd-filter-duty"
+    ].forEach(function (selector) {
+      var el = container.querySelector(selector);
+      if (!el) return;
+
+      el.addEventListener("input", renderDirectory);
+      el.addEventListener("change", renderDirectory);
+    });
+
+    var clearBtn = container.querySelector("#hqpd-clear");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", function () {
+        container.querySelector("#hqpd-search").value = "";
+        container.querySelector("#hqpd-filter-div").value = "";
+        container.querySelector("#hqpd-filter-branch").value = "";
+        container.querySelector("#hqpd-filter-duty").value = "";
+        renderDirectory();
+      });
+    }
+
+    var printBtn = container.querySelector("#hqpd-print");
+    if (printBtn) {
+      printBtn.addEventListener("click", openPrint);
+    }
+  }
+
+  renderShell();
+  loadItems();
+})();
+</script>

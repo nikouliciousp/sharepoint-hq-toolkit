@@ -1,0 +1,1424 @@
+<!-- HQ EVENTS SYSTEM — SCRIPT 1: MANAGER PORTAL v5
+     Site: https://intranet.example.org/events
+     MEAL DAYS: stored as "1,3,5" (day indices), displayed as "Day 1 - 18 May"
+     EXCEL IMPORT: copy-paste TSV (no external library needed)
+     CLEARANCE: direct href in new tab
+-->
+<div id="hqp-event-manager-webpart"></div>
+<iframe id="hq-print-frame" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;border:0;"></iframe>
+
+<script>
+(function(){
+/* ── CONFIG ── */
+var SITE_URL   = "";   /* leave empty — the page resolves its own site. Set only to pin one. */
+var EV_LIST    = "HQ_Events";
+var PT_LIST    = "HQ_Participants";
+var CL_LIB     = "HQ_SecurityClearances";
+var CL_FOLDER  = "Clearances";
+
+/* ── PRINTED RECEIPT LETTERHEAD — ⚠️ REPLACE ALL SEVEN ──
+   These appear on every printed receipt handed to a participant. They are the
+   organisation's own identity: set them before anyone prints a real receipt. */
+var ORG_NAME    = "YOUR ORGANISATION";           // headline on the receipt
+var ORG_SITE    = "Your site or building";       // second line
+var ORG_CITY    = "Your city, Country";          // third line
+var ORG_WEB     = "http://intranet.example.org"; // intranet link under the address
+var ORG_SECTION = "Support section";             // section that collects the fees
+var ORG_UNIT    = "HQ / Support section";        // signature block, when the event sets none
+var ORG_HOTELS  = "";                            // ⚠️ REPLACE — printed at the foot of the
+                                                 // Personal Administrative Form. Leave empty
+                                                 // to omit the line. Example shape:
+                                                 // "HOTEL ONE, 1 Example Street, Tel. +00 0000000"
+
+/* ── SVG LOGOS ── */
+/* ===== NATO LOGO URL — paste your SharePoint URL here ===== */
+var NATO_IMG_URL='https://intranet.example.org/events/SiteAssets/left-logo.png';
+var NATO_SVG='<img src="'+NATO_IMG_URL+'" style="width:22mm;height:22mm;object-fit:contain;" alt="NATO">';
+/* ===== HQ SHIELD URL — paste your SharePoint URL here ===== */
+var HQ_IMG_URL='https://intranet.example.org/events/SiteAssets/right-logo.png';
+var HQ_SVG='<img src="'+HQ_IMG_URL+'" style="width:22mm;height:22mm;object-fit:contain;" alt="HQ">';
+
+/* ── FIELD MAPS ── */
+var EF={id:"Id",eventName:"EventName",startDate:"StartDate",endDate:"EndDate",
+  hasMeal:"HasMeal",mealPrice:"MealPricePerDay",isActive:"IsActive",
+  mgrName:"ManagerName",mgrSurname:"ManagerSurname",mgrRank:"ManagerRank",
+  mgrUnit:"ManagerUnit",mgrEmailNS:"ManagerEmailNS",mgrEmailNU:"ManagerEmailNU",
+  mgrPhoneWork:"ManagerPhoneWork",mgrPhonePersonal:"ManagerPhonePersonal",
+  mgrIVSN:"ManagerIVSN",passCounter:"PassCounter",receiptCounter:"ReceiptCounter",notes:"Notes"};
+
+var PF={id:"Id",eventID:"EventID",eventName:"EventName",
+  passNumber:"PassNumber",receiptNumber:"ReceiptNumber",
+  firstName:"FirstName",lastName:"LastName",middleInitials:"MiddleInitials",
+  nationality:"Nationality",organization:"Organization",natoRank:"NATORank",
+  passport:"PassportNumber",commPhone:"CommercialPhone",
+  nsEmail:"NSEmail",nuEmail:"NUEmail",ivsn:"IVSN",contactRemarks:"ContactRemarks",
+  arrivalDate:"ArrivalDate",departureDate:"DepartureDate",
+  arrivalTime:"ArrivalTime",departureTime:"DepartureTime",
+  milCom:"MilCom",flightIn:"TrainFlightIn",flightOut:"TrainFlightOut",
+  airfieldIn:"AirfieldIn",airfieldOut:"AirfieldOut",
+  carModel:"CarModelColor",licensePlate:"LicensePlate",hotel:"HotelName",
+  hasLaptop:"HasLaptop",laptopBrand:"LaptopBrand",laptopSerial:"LaptopSerial",
+  wantsMeal:"WantsMeal",mealDays:"MealDays",mealTotal:"MealTotalAmount",
+  clearanceURL:"SecurityClearanceURL",regDate:"RegistrationDate",
+  status:"ParticipantStatus",rejectReason:"RejectReason"};
+
+var ST={PENDING:"PENDING",APPROVED:"APPROVED",CANCELLED:"CANCELLED",REJECTED:"REJECTED"};
+
+/* ── STATE ── */
+var events=[],participants=[],evET="",ptET="",activeEvId="";
+
+/* ── HELPERS ── */
+function web(){
+  /* Resolve from the page, like every other application here, so the fragment works
+     on any site without editing. SITE_URL is only a fallback for a page served
+     outside SharePoint context. */
+  return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || SITE_URL || location.origin;
+}
+function webRel(){
+  var r=(window._spPageContextInfo && _spPageContextInfo.webServerRelativeUrl) || "";
+  return r==="/"?"":r;
+}
+function digest(){return document.getElementById("__REQUESTDIGEST").value;}
+
+  /* Zero-pads to a minimum width WITHOUT truncating. The previous spelling,
+     String of "00" plus the number, sliced to the last 3, silently turned 1000 into "000" — a pass number printed on a
+     badge and a receipt number on a financial document, both wrong, with nothing to show it. */
+  function padNum(n,width){
+    var s=String(n==null||n===""?"":n);
+    if(!s)return "";
+    while(s.length<width)s="0"+s;
+    return s;
+  }
+
+function esc(v){return String(v||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");}
+function val(id){return((document.getElementById(id)||{}).value||"").trim();}
+function chk(id){return!!(document.getElementById(id)||{}).checked;}
+function spBool(v){return v===true||v===1||String(v).toLowerCase()==="yes"||String(v).toLowerCase()==="true";}
+
+function fmtDate(d){
+  if(!d)return"";
+  var s=String(d),iso=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  var m=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  if(iso)return parseInt(iso[3])+" "+m[parseInt(iso[2])-1]+" "+iso[1];
+  var dt=new Date(d);return isNaN(dt)?s:dt.getDate()+" "+m[dt.getMonth()]+" "+dt.getFullYear();
+}
+function fmtDateInput(d){
+  if(!d)return"";
+  var s=String(d),iso=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(iso)return iso[1]+"-"+iso[2]+"-"+iso[3];
+  var dt=new Date(d);if(isNaN(dt))return"";
+  return dt.getFullYear()+"-"+("0"+(dt.getMonth()+1)).slice(-2)+"-"+("0"+dt.getDate()).slice(-2);
+}
+
+/* ── MEAL DAY HELPERS (NEW: store as "1,2,3" indices) ── */
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+function getEventDayList(ev){
+  /* Returns array of {idx:1, label:"Day 1 - 18 May"} */
+  if(!ev||!ev[EF.startDate])return[];
+  var s=String(ev[EF.startDate]),iso=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  var start=iso?new Date(parseInt(iso[1]),parseInt(iso[2])-1,parseInt(iso[3])):new Date(s);
+  var eStr=String(ev[EF.endDate]||""),eiso=eStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  var end=eiso?new Date(parseInt(eiso[1]),parseInt(eiso[2])-1,parseInt(eiso[3])):new Date(eStr);
+  var days=[],cur=new Date(start),idx=1;
+  while(cur<=end&&idx<=31){
+    days.push({idx:idx,label:"Day "+idx+" - "+cur.getDate()+" "+MON[cur.getMonth()]});
+    cur.setDate(cur.getDate()+1);idx++;
+  }
+  return days;
+}
+
+function parseMealDayIndices(raw){
+  /* Parse "1,3,5" → [1,3,5] as integers */
+  return(raw||"").split(",").map(function(s){return parseInt(s.trim());}).filter(function(n){return!isNaN(n)&&n>0;});
+}
+
+function mealDaysLabel(raw,ev){
+  var idxs=parseMealDayIndices(raw);
+  if(!idxs.length)return"—";
+  var days=getEventDayList(ev);
+  return idxs.map(function(i){var d=days[i-1];return d?d.label:"Day "+i;}).join(", ");
+}
+
+function statusColor(s){
+  if(s===ST.APPROVED)return"#166534";
+  if(s===ST.REJECTED)return"#7c3aed";
+  if(s===ST.CANCELLED)return"#b91c1c";
+  return"#d97706";
+}
+
+/* ── API ── */
+function apiGet(url){
+  return new Promise(function(res,rej){
+    var x=new XMLHttpRequest();x.open("GET",url,true);
+    x.setRequestHeader("Accept","application/json;odata=verbose");
+    x.onload=function(){x.status<300?res(JSON.parse(x.responseText)):rej("HTTP "+x.status);};
+    x.onerror=function(){rej("Network error");};x.send();
+  });
+}
+function apiPost(url,data,et){
+  data.__metadata={type:et};
+  return new Promise(function(res,rej){
+    var x=new XMLHttpRequest();x.open("POST",url,true);
+    x.setRequestHeader("Accept","application/json;odata=verbose");
+    x.setRequestHeader("Content-Type","application/json;odata=verbose");
+    x.setRequestHeader("X-RequestDigest",digest());
+    x.onload=function(){x.status<300?res(JSON.parse(x.responseText)):rej("HTTP "+x.status+" "+x.responseText);};
+    x.onerror=function(){rej("Network error");};x.send(JSON.stringify(data));
+  });
+}
+function apiMerge(url,data,et){
+  data.__metadata={type:et};
+  return new Promise(function(res,rej){
+    var x=new XMLHttpRequest();x.open("POST",url,true);
+    x.setRequestHeader("Accept","application/json;odata=verbose");
+    x.setRequestHeader("Content-Type","application/json;odata=verbose");
+    x.setRequestHeader("X-RequestDigest",digest());
+    x.setRequestHeader("IF-MATCH","*");x.setRequestHeader("X-HTTP-Method","MERGE");
+    x.onload=function(){x.status===204?res():rej("HTTP "+x.status+" "+x.responseText);};
+    x.onerror=function(){rej("Network error");};x.send(JSON.stringify(data));
+  });
+}
+function apiDel(url){
+  return new Promise(function(res,rej){
+    var x=new XMLHttpRequest();x.open("POST",url,true);
+    x.setRequestHeader("X-RequestDigest",digest());
+    x.setRequestHeader("IF-MATCH","*");x.setRequestHeader("X-HTTP-Method","DELETE");
+    x.onload=function(){(x.status===200||x.status===204)?res():rej("HTTP "+x.status);};
+    x.onerror=function(){rej("Network error");};x.send();
+  });
+}
+
+  /* ══════════════════════════════════════════════════════════════════════════
+     SAFE COUNTER ALLOCATION
+     --------------------------------------------------------------------------
+     A counter read and written blindly is not safe: two people registering in
+     the same moment read the same value and both write the same number back.
+
+     allocateCounter() captures the row's ETag on read and sends it as IF-MATCH
+     on the write. SharePoint refuses the write with HTTP 412 if the row moved
+     in the meantime, and we start over with the new value — up to five times.
+
+     ⚠️ Call this BEFORE writing the record that uses the number. If allocation
+     fails there is then nothing to clean up. The reverse order leaves a record
+     holding a number that was never reserved.
+     ══════════════════════════════════════════════════════════════════════════ */
+  function apiGetWithETag(url){
+    return new Promise(function(res,rej){
+      var x=new XMLHttpRequest();x.open("GET",url,true);
+      x.setRequestHeader("Accept","application/json;odata=verbose");
+      x.onload=function(){
+        if(x.status>=300){rej("HTTP "+x.status);return;}
+        try{res({data:JSON.parse(x.responseText),etag:x.getResponseHeader("ETag")||"*"});}
+        catch(e){rej("Cannot parse response");}
+      };
+      x.onerror=function(){rej("Network error");};x.send();
+    });
+  }
+
+  function apiMergeIfMatch(url,data,et,etag){
+    data.__metadata={type:et};
+    return new Promise(function(res,rej){
+      var x=new XMLHttpRequest();x.open("POST",url,true);
+      x.setRequestHeader("Accept","application/json;odata=verbose");
+      x.setRequestHeader("Content-Type","application/json;odata=verbose");
+      x.setRequestHeader("X-RequestDigest",digest());
+      x.setRequestHeader("IF-MATCH",etag||"*");
+      x.setRequestHeader("X-HTTP-Method","MERGE");
+      x.onload=function(){
+        if(x.status===204)res(true);
+        else if(x.status===412)res(false);          /* changed underneath us */
+        else rej("HTTP "+x.status+" "+x.responseText);
+      };
+      x.onerror=function(){rej("Network error");};x.send(JSON.stringify(data));
+    });
+  }
+
+  /* Reserves the next value of `field` on event `evId` and resolves with it. */
+  function allocateCounter(evId,field,retries){
+    retries=typeof retries==="number"?retries:5;
+    var url=web()+"/_api/web/lists/getbytitle('"+EV_LIST+"')/items("+evId+")";
+    return apiGetWithETag(url+"?$select=Id,"+field).then(function(r){
+      var next=(parseInt(r.data.d[field],10)||0)+1;
+      var u={};u[field]=next;
+      return apiMergeIfMatch(url,u,evET,r.etag).then(function(ok){
+        if(ok)return next;
+        if(retries>0)return allocateCounter(evId,field,retries-1);
+        return Promise.reject("Could not reserve a number — the counter is being "
+          + "changed by someone else. Try again in a moment.");
+      });
+    });
+  }
+
+function getET(list){
+  return apiGet(web()+"/_api/web/lists/getbytitle('"+list+"')?$select=ListItemEntityTypeFullName")
+    .then(function(d){return d.d.ListItemEntityTypeFullName;});
+}
+
+/* ── LOAD ── */
+function loadAll(){
+  return Promise.all([
+    apiGet(web()+"/_api/web/lists/getbytitle('"+EV_LIST+"')/items?$select="+Object.values(EF).join(",")+"&$orderby=StartDate desc&$top=500")
+      .then(function(d){events=d.d.results;}),
+    apiGet(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items?$select="+Object.values(PF).join(",")+"&$orderby=LastName asc&$top=2000")
+      .then(function(d){participants=d.d.results;})
+  ]);
+}
+
+/* ── PRINT ── */
+function printHTML(html){
+  var f=document.getElementById("hq-print-frame");
+  var doc=f.contentDocument||f.contentWindow.document;
+  doc.open();doc.write("<!DOCTYPE html><html><head><meta charset='utf-8'></head><body style='margin:8mm;'>"+html+"</body></html>");doc.close();
+  setTimeout(function(){f.contentWindow.focus();f.contentWindow.print();
+    setTimeout(function(){f.style.cssText="display:none;position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;border:0;";},1500);
+  },400);
+}
+
+/* ── RENDER ROOT ── */
+var root=null;
+function init(){
+  root=document.getElementById("hqp-event-manager-webpart");
+  if(!root)return;
+  root.innerHTML="<div style='font-family:Segoe UI, Arial, sans-serif;padding:14px;color:#64748b;'>⏳ Loading...</div>";
+  Promise.all([getET(EV_LIST),getET(PT_LIST)])
+    .then(function(t){evET=t[0];ptET=t[1];})
+    .then(loadAll).then(render)
+    .catch(function(e){
+      root.innerHTML="<div style='color:#b91c1c;background:#fff1f2;border:1px solid #fecaca;padding:14px;border-radius:8px;font-family:Segoe UI, Arial, sans-serif;'><b>⚠ Manager portal failed.</b><br>Check lists <b>HQ_Events</b> and <b>HQ_Participants</b>.<br><small>"+esc(String(e))+"</small></div>";
+    });
+}
+
+function render(){
+  root.innerHTML=getCSS()+buildPage()+buildModals();
+  populateEvDropdown();
+  if(activeEvId){document.getElementById("ev-filter").value=activeEvId;filterChanged();}
+  else renderPartsTable(participants);
+}
+
+/* ══════════════════════════════════════════
+   PAGE STRUCTURE
+══════════════════════════════════════════ */
+function buildPage(){
+  return`<div class="mgr-wrap">
+  <!-- HEADER -->
+  <div class="mgr-header">
+    <div></div>
+    <div class="mgr-header-text"><div class="mgr-title">HQ HQ</div><div class="mgr-sub">EVENT MANAGEMENT PORTAL</div></div>
+    <div></div>
+  </div>
+
+  <!-- TOOLBAR -->
+  <div class="mgr-card">
+    <div class="mgr-toolbar">
+      <button type="button" class="btn-primary" onclick="openNewEvent()">＋ Create Event</button>
+      <div class="tb-group">
+        <span class="tb-label">Filter by Event</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <select id="ev-filter" class="mgr-select" onchange="filterChanged()"><option value="">ALL EVENTS</option></select>
+          <span id="ev-action-btns" style="display:none;gap:4px;flex-wrap:wrap;">
+            <button type="button" class="btn-green" onclick="printPasses()">📄 Passes</button>
+            <button type="button" class="btn-blue" onclick="printAllPAFs()">📄 PAFs</button>
+            <button type="button" class="btn-green" onclick="printAllReceipts()">🧾 Receipts</button>
+            <button type="button" class="btn-grey" onclick="exportCSV()">📊 CSV</button>
+            <button type="button" class="btn-grey" onclick="showStats()">📈 Stats</button>
+          </span>
+        </div>
+      </div>
+      <div class="tb-group">
+        <span class="tb-label" style="margin-left:10px;">Import External PAF</span>
+        <button type="button" class="btn-import" onclick="openImport()">📋 Manual Import</button>
+      </div>
+      <div class="tb-group">
+        <span class="tb-label">Search</span>
+        <input id="pt-search" class="mgr-search" placeholder="Name..." oninput="filterChanged()">
+      </div>
+    </div>
+
+    <!-- EVENTS LIST -->
+    <div class="section-title">EVENTS</div>
+    <div id="ev-list"></div>
+
+    <!-- PARTICIPANTS TABLE -->
+    <div class="section-title" style="margin-top:18px;">PARTICIPANTS</div>
+    <div style="overflow-x:auto;">
+      <table class="mgr-table">
+        <thead><tr>
+          <th>Pass</th><th>Status</th><th>Last Name</th><th>First Name</th>
+          <th>Rank</th><th>Org</th><th>Event</th><th>Arrival</th><th>Meal</th>
+          <th>Clearance</th><th>Documents</th><th>Review</th>
+        </tr></thead>
+        <tbody id="pt-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>`;
+}
+
+/* ══════════════════════════════════════════
+   EVENTS LIST
+══════════════════════════════════════════ */
+function populateEvDropdown(){
+  var s=document.getElementById("ev-filter");
+  if(!s)return;
+  var h="<option value=''>ALL EVENTS</option>";
+  events.forEach(function(ev){h+="<option value='"+ev[EF.id]+"'>"+esc(ev[EF.eventName])+"</option>";});
+  s.innerHTML=h;
+  renderEvList();
+}
+
+function renderEvList(){
+  var el=document.getElementById("ev-list");if(!el)return;
+  if(!events.length){el.innerHTML="<p style='color:#64748b;font-size:13px;'>No events.</p>";return;}
+  var h="";
+  events.forEach(function(ev){
+    var pts=participants.filter(function(p){return String(p[PF.eventID])===String(ev[EF.id]);});
+    var active=pts.filter(function(p){return p[PF.status]!==ST.CANCELLED&&p[PF.status]!==ST.REJECTED;});
+    var mealPts=active.filter(function(p){return spBool(p[PF.wantsMeal]);});
+    var mealTotal=mealPts.reduce(function(a,p){return a+parseFloat(p[PF.mealTotal]||0);},0);
+    h+="<div class='ev-row'>";
+    h+="<div class='ev-info'>";
+    h+="<span class='ev-name'>"+esc(ev[EF.eventName])+"</span>";
+    h+="<span class='ev-dates'>"+fmtDate(ev[EF.startDate])+" — "+fmtDate(ev[EF.endDate])+"</span>";
+    if(spBool(ev[EF.hasMeal]))h+="<span class='pill pill-green'>Meal: "+parseFloat(ev[EF.mealPrice]||0).toFixed(2)+"€/day</span>";
+    h+="<span class='pill "+(spBool(ev[EF.isActive])?"pill-blue":"pill-grey")+"'>"+(spBool(ev[EF.isActive])?"ACTIVE":"INACTIVE")+"</span>";
+    h+="<span class='pill pill-grey'>👥 "+active.length+"</span>";
+    if(mealPts.length)h+="<span class='pill pill-green'>🍽 "+mealPts.length+" · "+mealTotal.toFixed(2)+"€</span>";
+    h+="</div>";
+    h+="<div class='ev-btns'>";
+    h+="<button type='button' class='btn-sm btn-primary' onclick='openEditEvent("+ev[EF.id]+")'>✏ Edit</button>";
+    if(pts.length===0)h+="<button type='button' class='btn-sm btn-red' onclick='deleteEvent("+ev[EF.id]+",\""+esc(ev[EF.eventName])+"\")'>🗑 Delete</button>";
+    h+="</div></div>";
+  });
+  el.innerHTML=h;
+}
+
+/* ══════════════════════════════════════════
+   PARTICIPANTS TABLE
+══════════════════════════════════════════ */
+window.filterChanged=function(){
+  activeEvId=(document.getElementById("ev-filter")||{value:""}).value||"";
+  var q=((document.getElementById("pt-search")||{}).value||"").toLowerCase();
+  var list=activeEvId?participants.filter(function(p){return String(p[PF.eventID])===activeEvId;}):participants;
+  if(q)list=list.filter(function(p){
+    return(p[PF.lastName]||"").toLowerCase().indexOf(q)>=0||(p[PF.firstName]||"").toLowerCase().indexOf(q)>=0;
+  });
+  renderPartsTable(list);
+  var ab=document.getElementById("ev-action-btns");
+  if(ab){
+    if(activeEvId){
+      ab.style.display="flex";
+      ab.style.gap="4px";
+      ab.style.flexWrap="wrap";
+    } else {
+      ab.style.display="none";
+    }
+  }
+};
+
+function renderPartsTable(list){
+  var tbody=document.getElementById("pt-tbody");if(!tbody)return;
+  if(!list.length){tbody.innerHTML="<tr><td colspan='12' style='padding:16px;color:#64748b;text-align:center;'>No participants.</td></tr>";return;}
+  var h="";
+  list.forEach(function(p,i){
+    var ev=events.find(function(e){return String(e[EF.id])===String(p[PF.eventID]);})||{};
+    var status=p[PF.status]||ST.PENDING;
+    var hasMeal=spBool(p[PF.wantsMeal]);
+    var mealIdxs=parseMealDayIndices(p[PF.mealDays]);
+    var hasClear=!!(p[PF.clearanceURL]&&p[PF.clearanceURL].length>4);
+    var isCancRej=status===ST.CANCELLED||status===ST.REJECTED;
+    h+="<tr style='"+(isCancRej?"opacity:.6;":"")+"'>";
+    // Pass
+    h+="<td style='font-weight:700;text-align:center;'>"+padNum(p[PF.passNumber]||"",3)+"</td>";
+    // Status
+    h+="<td><span class='badge' style='background:"+statusColor(status)+"'>"+esc(status)+"</span>";
+    if(isCancRej&&p[PF.rejectReason])h+="<div class='reject-note'>"+esc(p[PF.rejectReason])+"</div>";
+    h+="</td>";
+    // Name/Rank/Org/Event/Arrival
+    h+="<td><b>"+esc(p[PF.lastName])+"</b></td>";
+    h+="<td>"+esc(p[PF.firstName])+"</td>";
+    h+="<td>"+esc(p[PF.natoRank])+"</td>";
+    h+="<td style='font-size:11px;'>"+esc(p[PF.organization])+"</td>";
+    h+="<td style='font-size:11px;'>"+esc(p[PF.eventName])+"</td>";
+    h+="<td style='font-size:11px;'>"+fmtDate(p[PF.arrivalDate])+"</td>";
+    // Meal — show day numbers
+    h+="<td style='text-align:center;font-size:11px;'>";
+    if(hasMeal&&mealIdxs.length)h+="<span class='pill pill-green' style='font-size:10px;'>"+mealIdxs.length+"d</span>";
+    else h+="<span style='color:#64748b;'>—</span>";
+    h+="</td>";
+    // Clearance
+    h+="<td style='text-align:center;'>";
+    if(hasClear){
+      h+="<a href='"+esc(p[PF.clearanceURL])+"' target='_blank' class='badge' style='background:#166534;text-decoration:none;display:inline-block;margin-bottom:3px;'>✔ View</a><br>";
+    }
+    // Upload/Replace button — show for PENDING, REJECTED, or if no clearance
+    if(!hasClear||status===ST.PENDING||status===ST.REJECTED){
+      h+="<label class='badge' style='background:"+(hasClear?"#475569":"#b91c1c")+";cursor:pointer;font-size:10px;'>";
+      h+=(hasClear?"↺ Replace":"📎 Upload");
+      h+="<input type='file' accept='.pdf' style='display:none;' onchange='uploadClearance(event,"+p[PF.id]+")' data-ev='"+esc(p[PF.eventName])+"' data-pt='"+esc(p[PF.lastName])+"_"+esc(p[PF.firstName])+"'></label>";
+    }
+    h+="</td>";
+    // Documents
+    h+="<td style='white-space:nowrap;'>";
+    h+="<button type='button' class='btn-sm btn-primary' onclick='openEditPart("+p[PF.id]+")'>✏ Edit</button><br>";
+    h+="<button type='button' class='btn-sm btn-blue' style='margin-top:3px;' onclick='viewPAF("+p[PF.id]+")'>📄 PAF</button>";
+    if(hasMeal)h+="<br><button type='button' class='btn-sm btn-green' style='margin-top:3px;' onclick='printReceipt("+p[PF.id]+")'>🧾 Receipt</button>";
+    h+="</td>";
+    // Review
+    h+="<td style='white-space:nowrap;'>";
+    if(status===ST.PENDING)h+="<button type='button' class='btn-sm btn-green' onclick='approveP("+p[PF.id]+")'>✔ Approve</button><br>";
+    if(status!==ST.REJECTED&&status!==ST.CANCELLED)h+="<button type='button' class='btn-sm btn-red' style='margin-top:3px;' onclick='openReject("+p[PF.id]+")'>✖ Reject</button><br>";
+    if(isCancRej)h+="<button type='button' class='btn-sm btn-blue' style='margin-top:3px;' onclick='reApprove("+p[PF.id]+")'>↺ Re-approve</button><br>";
+    h+="<button type='button' class='btn-sm btn-grey' style='margin-top:3px;' onclick='deleteP("+p[PF.id]+")'>🗑</button>";
+    h+="</td></tr>";
+  });
+  tbody.innerHTML=h;
+}
+
+/* ══════════════════════════════════════════
+   CREATE / EDIT EVENT
+══════════════════════════════════════════ */
+window.openNewEvent=function(){
+  showModal("ev-modal","Create New Event",buildEvForm(null,false));
+  attachMealToggle("ev");
+};
+window.openEditEvent=function(id){
+  var ev=events.find(function(e){return e[EF.id]===id;});if(!ev)return;
+  showModal("ev-modal","Edit Event: "+esc(ev[EF.eventName]),buildEvForm(ev,true));
+  attachMealToggle("ev");
+};
+
+function buildEvForm(ev,isEdit){
+  var hm=ev&&spBool(ev[EF.hasMeal]);
+  var h="";
+  if(isEdit)h+="<div style='margin-bottom:10px;'><label class='chk-lbl'><input type='checkbox' id='ev-isactive'"+(ev&&spBool(ev[EF.isActive])?" checked":"")+"> Event is Active</label></div>";
+  h+="<div class='form-grid'>";
+  h+=nf("Event Name *","ev-name",ev?ev[EF.eventName]:"");
+  h+=nf("Start Date *","ev-start","date",ev?fmtDateInput(ev[EF.startDate]):"");
+  h+=nf("End Date *","ev-end","date",ev?fmtDateInput(ev[EF.endDate]):"");
+  h+="</div>";
+  h+="<div style='display:flex;gap:16px;align-items:center;margin-bottom:12px;flex-wrap:wrap;'>";
+  h+="<label class='chk-lbl'><input type='checkbox' id='ev-hasmeal'"+(hm?" checked":"")+"> Includes Meal</label>";
+  h+="<div id='ev-price-wrap' style='display:"+(hm?"flex":"none")+";align-items:center;gap:6px;'>";
+  h+="<label style='font-size:11px;font-weight:700;'>Price/Day (€)</label>";
+  h+="<input id='ev-price' type='number' step='0.01' min='0' value='"+(ev?ev[EF.mealPrice]:0)+"' style='width:80px;border:1px solid #cbd5e1;border-radius:6px;padding:6px;font-size:13px;'>";
+  h+="</div></div>";
+  h+="<div class='form-divider'>Manager / ERO Details</div><div class='form-grid'>";
+  h+=nf("First Name *","ev-mgrname",ev?ev[EF.mgrName]:"");
+  h+=nf("Surname *","ev-mgrsurname",ev?ev[EF.mgrSurname]:"");
+  h+=nf("Rank","ev-mgrrank",ev?ev[EF.mgrRank]:"");
+  h+=nf("Unit","ev-mgrunit",ev?ev[EF.mgrUnit]:"");
+  h+=nf("Email NS","ev-emailns",ev?ev[EF.mgrEmailNS]:"");
+  h+=nf("Email NU","ev-emailnu",ev?ev[EF.mgrEmailNU]:"");
+  h+=nf("Phone Work","ev-phoneW",ev?ev[EF.mgrPhoneWork]:"");
+  h+=nf("Phone Personal","ev-phoneP",ev?ev[EF.mgrPhonePersonal]:"");
+  h+=nf("IVSN","ev-ivsn",ev?ev[EF.mgrIVSN]:"");
+  h+="</div>";
+  h+="<div class='form-field'><label>Notes</label><textarea id='ev-notes' style='width:100%;min-height:55px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:6px;padding:7px;font-size:13px;resize:vertical;'>"+(ev?esc(ev[EF.notes]):"")+"</textarea></div>";
+  h+="<div class='form-actions'>";
+  h+="<button type='button' class='btn-cancel' onclick='closeModal(\"ev-modal\")'>Cancel</button>";
+  h+="<button type='button' class='btn-primary' onclick='saveEvent("+(ev?ev[EF.id]:0)+","+(isEdit?"true":"false")+")'>Save Event</button>";
+  h+="</div><div id='ev-msg' style='margin-top:8px;font-size:13px;font-weight:600;min-height:18px;'></div>";
+  return h;
+}
+
+function attachMealToggle(prefix){
+  var cb=document.getElementById(prefix+"-hasmeal"),wr=document.getElementById(prefix+"-price-wrap");
+  if(cb&&wr)cb.addEventListener("change",function(){wr.style.display=this.checked?"flex":"none";});
+}
+
+window.saveEvent=function(existingId,isEdit){
+  existingId=parseInt(existingId)||0;
+  var name=val("ev-name"),start=val("ev-start"),end=val("ev-end");
+  if(!name||!start||!end){setMsg("ev-msg","error","Name, Start and End dates required.");return;}
+  if(new Date(end)<new Date(start)){setMsg("ev-msg","error","End date must be after Start.");return;}
+  var dup=events.find(function(e){return e[EF.eventName].toLowerCase()===name.toLowerCase()&&e[EF.id]!==existingId;});
+  if(dup){setMsg("ev-msg","error","Event name already exists.");return;}
+  setMsg("ev-msg","info","Saving...");
+  var hasMeal=chk("ev-hasmeal"),mealPrice=hasMeal?parseFloat(val("ev-price")||0):0;
+  var d={};
+  d.Title=name;d[EF.eventName]=name;
+  d[EF.startDate]=new Date(start).toISOString();d[EF.endDate]=new Date(end).toISOString();
+  d[EF.hasMeal]=hasMeal;d[EF.mealPrice]=mealPrice;
+  d[EF.isActive]=isEdit?chk("ev-isactive"):true;
+  d[EF.mgrName]=val("ev-mgrname");d[EF.mgrSurname]=val("ev-mgrsurname");
+  d[EF.mgrRank]=val("ev-mgrrank");d[EF.mgrUnit]=val("ev-mgrunit");
+  d[EF.mgrEmailNS]=val("ev-emailns");d[EF.mgrEmailNU]=val("ev-emailnu");
+  d[EF.mgrPhoneWork]=val("ev-phoneW");d[EF.mgrPhonePersonal]=val("ev-phoneP");
+  d[EF.mgrIVSN]=val("ev-ivsn");d[EF.notes]=val("ev-notes");
+  var p=existingId
+    ?apiMerge(web()+"/_api/web/lists/getbytitle('"+EV_LIST+"')/items("+existingId+")",d,evET)
+    :(d["PassCounter"]=0,d["ReceiptCounter"]=0,apiPost(web()+"/_api/web/lists/getbytitle('"+EV_LIST+"')/items",d,evET));
+  p.then(function(){
+    if(isEdit&&hasMeal){
+      var oldEv=events.find(function(e){return e[EF.id]===existingId;})||{};
+      var oldPrice=parseFloat(oldEv[EF.mealPrice]||0);
+      if(mealPrice!==oldPrice){
+        /* Re-read the participants instead of trusting the in-memory cache: this page is
+           often left open, and anyone who registered meanwhile is not in participants[].
+           Using the cache would silently leave their total at the old rate. */
+        return apiGet(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items"
+                     +"?$select=Id,EventID,WantsMeal,MealDays"
+                     +"&$filter=EventID eq "+existingId+"&$top=5000")
+          .then(function(d){
+            var rows=(d.d&&d.d.results)?d.d.results:[];
+            return Promise.all(rows
+              .filter(function(pp){return spBool(pp[PF.wantsMeal]);})
+              .map(function(pp){
+                var days=parseMealDayIndices(pp[PF.mealDays]).length;
+                var u={};u[PF.mealTotal]=days*mealPrice;
+                return apiMerge(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+pp[PF.id]+")",u,ptET);
+              }));
+          });
+      }
+    }
+  }).then(function(){return loadAll();})
+    .then(function(){closeModal("ev-modal");populateEvDropdown();filterChanged();})
+    .catch(function(e){setMsg("ev-msg","error","Failed: "+String(e));});
+};
+
+window.deleteEvent=function(id,name){
+  /* Deleting the event does NOT delete its participants — they are rows in another list and
+     would be left behind holding passport numbers, phones and e-mail addresses, invisible
+     because every view filters by event. Their clearance PDFs would stay in the library too.
+     So count them against the live list first and refuse while any remain: the manager
+     removes the people deliberately, not as a side effect of removing the event. */
+  apiGet(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items"
+        +"?$select=Id&$filter=EventID eq "+id+"&$top=5000")
+    .then(function(d){
+      var rows=(d.d&&d.d.results)?d.d.results:[];
+      if(rows.length){
+        notify("Cannot delete \""+name+"\" yet.\n\n"
+            + rows.length+" participant record(s) still belong to this event. They hold "
+            + "personal data — passport numbers, phones, e-mail — and any uploaded "
+            + "clearance documents.\n\nDelete the participants first, then the event.", "warn");
+        return null;
+      }
+      if(!confirm("DELETE event \""+name+"\"?\n\nIt has no participants. Cannot be undone."))return null;
+      return apiDel(web()+"/_api/web/lists/getbytitle('"+EV_LIST+"')/items("+id+")")
+        .then(function(){
+          events=events.filter(function(e){return e[EF.id]!==id;});
+          if(activeEvId===String(id))activeEvId="";
+          return loadAll();
+        })
+        .then(function(){populateEvDropdown();filterChanged();});
+    })
+    .catch(function(e){notify("Delete failed: "+e,"error");});
+};
+
+/* ══════════════════════════════════════════
+   EDIT PARTICIPANT
+══════════════════════════════════════════ */
+window.openEditPart=function(id){
+  var p=participants.find(function(x){return x[PF.id]===id;});if(!p)return;
+  var ev=events.find(function(e){return String(e[EF.id])===String(p[PF.eventID]);})||{};
+  showModal("pt-modal","Edit: "+esc(p[PF.lastName])+" "+esc(p[PF.firstName]),buildPartForm(p,ev));
+  var cb=document.getElementById("pt-haslaptop"),wr=document.getElementById("pt-laptop-wrap");
+  if(cb&&wr)cb.addEventListener("change",function(){wr.style.display=this.checked?"block":"none";});
+  var cb2=document.getElementById("pt-wantsmeal"),wr2=document.getElementById("pt-mealwrap");
+  if(cb2&&wr2)cb2.addEventListener("change",function(){wr2.style.display=this.checked?"block":"none";});
+};
+
+function buildPartForm(p,ev){
+  var evDays=getEventDayList(ev);
+  /* MEAL DAYS: stored as "1,3,5" — build a Set of selected indices */
+  var selIdxSet={};
+  parseMealDayIndices(p[PF.mealDays]).forEach(function(n){selIdxSet[n]=true;});
+  var wantsMeal=spBool(p[PF.wantsMeal]);
+  var h="<div class='form-grid'>";
+  h+=nf("First Name","pt-fname",p[PF.firstName]);
+  h+=nf("Last Name","pt-lname",p[PF.lastName]);
+  h+=nf("Middle Initials","pt-mid",p[PF.middleInitials]);
+  h+=nf("Rank","pt-rank",p[PF.natoRank]);
+  h+=nf("Organization","pt-org",p[PF.organization]);
+  h+=nf("Nationality","pt-nat",p[PF.nationality]);
+  h+=nf("NS Email","pt-ns",p[PF.nsEmail]);
+  h+=nf("NU Email","pt-nu",p[PF.nuEmail]);
+  h+=nf("IVSN","pt-ivsn",p[PF.ivsn]);
+  h+=nf("Commercial Phone","pt-phone",p[PF.commPhone]);
+  h+=nf("Passport / ID","pt-pass",p[PF.passport]);
+  h+=nf("Arrival Date","pt-arr","date",fmtDateInput(p[PF.arrivalDate]));
+  h+=nf("Arrival Time","pt-arrt","",p[PF.arrivalTime]);
+  h+=nf("Departure Date","pt-dep","date",fmtDateInput(p[PF.departureDate]));
+  h+=nf("Departure Time","pt-dept","",p[PF.departureTime]);
+  h+=nf("MIL/COM","pt-milcom",p[PF.milCom]);
+  h+=nf("Flight/Train In","pt-fltin",p[PF.flightIn]);
+  h+=nf("Flight/Train Out","pt-fltout",p[PF.flightOut]);
+  h+=nf("Airfield/Station In","pt-afin",p[PF.airfieldIn]);
+  h+=nf("Airfield/Station Out","pt-afout",p[PF.airfieldOut]);
+  h+=nf("Car Model & Color","pt-car",p[PF.carModel]);
+  h+=nf("License Plate","pt-plate",p[PF.licensePlate]);
+  h+=nf("Hotel","pt-hotel",p[PF.hotel]);
+  h+="</div>";
+  h+="<label class='chk-lbl'><input type='checkbox' id='pt-haslaptop'"+(spBool(p[PF.hasLaptop])?" checked":"")+"> Has Laptop</label>";
+  h+="<div id='pt-laptop-wrap' style='display:"+(spBool(p[PF.hasLaptop])?"block":"none")+";'><div class='form-grid' style='margin-top:8px;'>";
+  h+=nf("Laptop Brand","pt-lapbrand",p[PF.laptopBrand]);
+  h+=nf("Laptop Serial","pt-lapserial",p[PF.laptopSerial]);
+  h+="</div></div>";
+  h+="<div class='form-field' style='margin-top:8px;'><label>Contact Remarks</label>";
+  h+="<textarea id='pt-remarks' style='width:100%;min-height:45px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:6px;padding:7px;font-size:13px;'>"+esc(p[PF.contactRemarks])+"</textarea></div>";
+  /* MEAL SECTION */
+  if(spBool(ev[EF.hasMeal])){
+    h+="<div class='form-divider'>Meal Selection</div>";
+    h+="<label class='chk-lbl'><input type='checkbox' id='pt-wantsmeal'"+(wantsMeal?" checked":"")+"> Wants Meal</label>";
+    h+="<div id='pt-mealwrap' style='margin-top:10px;display:"+(wantsMeal?"block":"none")+";'>";
+    if(evDays.length===0){
+      h+="<p style='color:#64748b;font-size:12px;'>No days available (check event dates).</p>";
+    } else {
+      evDays.forEach(function(day){
+        /* Simple integer index comparison — no date parsing needed */
+        var isChk=selIdxSet[day.idx]?" checked":"";
+        h+="<label class='chk-lbl' style='margin-right:8px;margin-bottom:5px;background:#f0f4ff;border:1px solid #bfdbfe;border-radius:5px;padding:4px 10px;display:inline-flex;'>";
+        h+="<input type='checkbox' name='pt-mday' value='"+day.idx+"'"+isChk+"> ";
+        h+="<span style='margin-left:6px;'>"+esc(day.label)+"</span></label>";
+      });
+    }
+    h+="</div>";
+  }
+  h+="<div class='form-actions'>";
+  h+="<button type='button' class='btn-cancel' onclick='closeModal(\"pt-modal\")'>Cancel</button>";
+  h+="<button type='button' class='btn-primary' onclick='savePart("+p[PF.id]+","+p[PF.eventID]+")'>Save Changes</button>";
+  h+="</div><div id='pt-msg' style='margin-top:8px;font-size:13px;font-weight:600;min-height:18px;'></div>";
+  return h;
+}
+
+window.savePart=function(partId,evId){
+  var ev=events.find(function(e){return String(e[EF.id])===String(evId);})||{};
+  var mealIdxs=[];
+  document.querySelectorAll("input[name='pt-mday']:checked").forEach(function(b){mealIdxs.push(parseInt(b.value));});
+  var wantsMeal=chk("pt-wantsmeal");
+  var mealPrice=parseFloat(ev[EF.mealPrice]||0);
+  var total=wantsMeal?mealIdxs.length*mealPrice:0;
+  setMsg("pt-msg","info","Saving...");
+  var d={};
+  d[PF.firstName]=val("pt-fname");d[PF.lastName]=val("pt-lname");
+  d[PF.middleInitials]=val("pt-mid");d[PF.natoRank]=val("pt-rank");
+  d[PF.organization]=val("pt-org");d[PF.nationality]=val("pt-nat");
+  d[PF.nsEmail]=val("pt-ns");d[PF.nuEmail]=val("pt-nu");
+  d[PF.ivsn]=val("pt-ivsn");d[PF.commPhone]=val("pt-phone");
+  d[PF.passport]=val("pt-pass");
+  var av=val("pt-arr"),dv=val("pt-dep");
+  if(av)d[PF.arrivalDate]=new Date(av).toISOString();
+  if(dv)d[PF.departureDate]=new Date(dv).toISOString();
+  d[PF.arrivalTime]=val("pt-arrt");d[PF.departureTime]=val("pt-dept");
+  d[PF.milCom]=val("pt-milcom");d[PF.flightIn]=val("pt-fltin");d[PF.flightOut]=val("pt-fltout");
+  d[PF.airfieldIn]=val("pt-afin");d[PF.airfieldOut]=val("pt-afout");
+  d[PF.carModel]=val("pt-car");d[PF.licensePlate]=val("pt-plate");d[PF.hotel]=val("pt-hotel");
+  d[PF.hasLaptop]=chk("pt-haslaptop");d[PF.laptopBrand]=val("pt-lapbrand");d[PF.laptopSerial]=val("pt-lapserial");
+  d[PF.contactRemarks]=val("pt-remarks");
+  /* Store meal days as comma-separated indices: "1,3,5" */
+  d[PF.wantsMeal]=wantsMeal;
+  d[PF.mealDays]=wantsMeal?mealIdxs.join(","):"";
+  d[PF.mealTotal]=total;
+  d.Title=(val("pt-lname")||"")+" - "+(ev[EF.eventName]||"");
+  apiMerge(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+partId+")",d,ptET)
+    .then(function(){return loadAll();})
+    .then(function(){closeModal("pt-modal");filterChanged();renderEvList();})
+    .catch(function(e){setMsg("pt-msg","error","Failed: "+String(e));});
+};
+
+/* ══════════════════════════════════════════
+   APPROVE / REJECT / DELETE
+══════════════════════════════════════════ */
+window.approveP=function(id){
+  if(!confirm("Approve this participant?"))return;
+  var u={};u[PF.status]=ST.APPROVED;
+  apiMerge(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+id+")",u,ptET)
+    .then(function(){return loadAll();}).then(function(){filterChanged();renderEvList();})
+    .catch(function(e){notify("Failed: "+e,"error");});
+};
+
+window.openReject=function(id){
+  var p=participants.find(function(x){return x[PF.id]===id;});if(!p)return;
+  document.getElementById("rej-name").innerHTML=esc(p[PF.lastName])+" "+esc(p[PF.firstName]);
+  document.getElementById("rej-reason").value=p[PF.rejectReason]||"";
+  document.getElementById("rej-id").value=id;
+  document.getElementById("rej-msg").innerHTML="";
+  document.getElementById("rej-modal").style.display="flex";
+};
+window.closeRej=function(){document.getElementById("rej-modal").style.display="none";};
+window.confirmReject=function(){
+  var id=parseInt(document.getElementById("rej-id").value);
+  var reason=document.getElementById("rej-reason").value.trim();
+  if(!reason){setMsg("rej-msg","error","Reason is required.");return;}
+  setMsg("rej-msg","info","Saving...");
+  var u={};u[PF.status]=ST.REJECTED;u[PF.rejectReason]=reason;
+  apiMerge(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+id+")",u,ptET)
+    .then(function(){return loadAll();})
+    .then(function(){closeRej();filterChanged();renderEvList();})
+    .catch(function(e){setMsg("rej-msg","error","Failed: "+e);});
+};
+
+window.reApprove=function(id){
+  if(!confirm("Re-approve this participant?"))return;
+  var u={};u[PF.status]=ST.APPROVED;u[PF.rejectReason]="";
+  apiMerge(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+id+")",u,ptET)
+    .then(function(){return loadAll();}).then(function(){filterChanged();renderEvList();})
+    .catch(function(e){notify("Failed: "+e,"error");});
+};
+
+window.deleteP=function(id){
+  var p=participants.find(function(x){return x[PF.id]===id;});
+  if(!confirm("DELETE "+((p?p[PF.lastName]+" "+p[PF.firstName]:"this participant"))+"?\nCannot be undone."))return;
+  apiDel(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+id+")")
+    .then(function(){return loadAll();}).then(function(){filterChanged();renderEvList();})
+    .catch(function(e){notify("Delete failed: "+e,"error");});
+};
+
+/* ══════════════════════════════════════════
+   CLEARANCE UPLOAD
+══════════════════════════════════════════ */
+window.uploadClearance=function(evt,partId){
+  var inp=evt.target,file=inp.files[0];if(!file)return;
+  var evName=inp.getAttribute("data-ev")||"event";
+  var ptName=inp.getAttribute("data-pt")||"participant";
+  var safe=ptName.replace(/[^a-zA-Z0-9_-]/g,"_")+"_"+evName.replace(/[^a-zA-Z0-9_-]/g,"_")+".pdf";
+  var folder=webRel()+"/"+CL_LIB+"/"+CL_FOLDER;
+  var uploadUrl=web()+"/_api/web/getfolderbyserverrelativeurl('"+folder+"')/files/add(url='"+encodeURIComponent(safe)+"',overwrite=true)";
+  var r=new FileReader();
+  r.onload=function(e){
+    var x=new XMLHttpRequest();x.open("POST",uploadUrl,true);
+    x.setRequestHeader("Accept","application/json;odata=verbose");
+    x.setRequestHeader("X-RequestDigest",digest());
+    x.onload=function(){
+      if(x.status>=200&&x.status<300){
+        /* Build correct URL: site root (strip subsite) + server-relative folder path */
+        var siteRoot=web().replace(webRel(),"");
+        var fileUrl=siteRoot+folder+"/"+safe;
+        var u={};u[PF.clearanceURL]=fileUrl;
+        apiMerge(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+partId+")",u,ptET)
+          .then(function(){return loadAll();})
+          .then(function(){filterChanged();renderEvList();notify("Clearance uploaded.","success");})
+          .catch(function(e){notify("Save URL failed: "+e,"error");});
+      } else notify("Upload failed: HTTP "+x.status,"error");
+    };
+    x.send(e.target.result);
+  };
+  r.readAsArrayBuffer(file);
+};
+
+/* ══════════════════════════════════════════
+   MANUAL IMPORT (copy-paste from Excel)
+══════════════════════════════════════════ */
+window.openImport=function(){
+  document.getElementById("imp-modal").style.display="flex";
+  document.getElementById("imp-body").innerHTML=buildImportForm();
+};
+window.closeImport=function(){document.getElementById("imp-modal").style.display="none";};
+
+function buildImportForm(){
+  var evOpts="<option value=''>— Select event —</option>";
+  events.filter(function(e){return spBool(e[EF.isActive]);}).forEach(function(e){
+    evOpts+="<option value='"+e[EF.id]+"'>"+esc(e[EF.eventName])+"</option>";
+  });
+  return`<div style="font-size:13px;color:#334155;margin-bottom:12px;line-height:1.6;">
+  <b>How to use:</b><br>
+  1. Open the <b>PAF_Registration_Form.xlsx</b><br>
+  2. Select all data cells (from Last Name to Serial Number)<br>
+  3. Copy (Ctrl+C)<br>
+  4. Paste below (Ctrl+V)<br>
+  5. Select the target event and click Import
+  </div>
+  <div class="form-field">
+    <label>Target Event *</label>
+    <select id="imp-ev" style="border:2px solid #003087;border-radius:7px;padding:9px;font-size:14px;width:100%;">${evOpts}</select>
+  </div>
+  <div class="form-field">
+    <label>Paste PAF Data here (from Excel — one row)</label>
+    <textarea id="imp-paste" rows="4" placeholder="Paste the row of data from Excel here..."
+      style="width:100%;box-sizing:border-box;border:2px solid #cbd5e1;border-radius:7px;padding:9px;font-size:12px;font-family:monospace;resize:vertical;"></textarea>
+  </div>
+  <div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:10px;font-size:12px;color:#92400e;margin-bottom:12px;">
+    ⚠ After import, open Edit to add <b>Meal selection</b> manually.
+  </div>
+  <div class="form-actions">
+    <button type="button" class="btn-cancel" onclick="closeImport()">Cancel</button>
+    <button type="button" class="btn-primary" onclick="doImport()">✔ Import</button>
+  </div>
+  <div id="imp-msg" style="margin-top:8px;font-size:13px;font-weight:600;min-height:18px;"></div>`;
+}
+
+/* Column order matching PAF Registration Form _IMPORT_DATA sheet */
+var IMP_COLS=["LastName","FirstName","MiddleInitials","Nationality","Organization",
+  "NATORank","PassportNumber","CommercialPhone","NUEmail","NSEmail","IVSN","ContactRemarks",
+  "ArrivalDate","ArrivalTime","DepartureDate","DepartureTime",
+  "MilCom","TrainFlightIn","AirfieldIn","TrainFlightOut","AirfieldOut",
+  "CarModelColor","LicensePlate","HotelName","HasLaptop","LaptopType","LaptopBrand","LaptopSerial"];
+
+window.doImport=function(){
+  var evIdStr=val("imp-ev");
+  if(!evIdStr){setMsg("imp-msg","error","Select an event.");return;}
+  var ev=events.find(function(e){return String(e[EF.id])===evIdStr;});
+  if(!ev){setMsg("imp-msg","error","Event not found.");return;}
+  var raw=document.getElementById("imp-paste").value;
+  if(!raw.trim()){setMsg("imp-msg","error","Paste data first.");return;}
+  /* Parse TSV (Excel copy = tab-separated) */
+  var cols=raw.split(/\t/);
+  var d={};
+  IMP_COLS.forEach(function(k,i){d[k]=(cols[i]||"").trim();});
+  if(!d.LastName){setMsg("imp-msg","error","Last Name is empty — check pasted data.");return;}
+  setMsg("imp-msg","info","Importing...");
+  /* ⚠️ Do NOT take the counter from the in-memory events[] cache: this page is often left
+     open, and registrations made meanwhile would not be reflected — the import would reuse
+     a number already issued and push the counter backwards. allocateCounter() reserves
+     against the live row under IF-MATCH, before the participant is written. */
+  function parseDate(s){if(!s)return null;var dt=new Date(s);return isNaN(dt)?null:dt.toISOString();}
+  allocateCounter(ev[EF.id],"PassCounter").then(function(passNum){
+  var item={};
+  item.Title=(d.LastName||"")+" - "+ev[EF.eventName];
+  item[PF.eventID]=ev[EF.id];item[PF.eventName]=ev[EF.eventName];
+  item[PF.passNumber]=passNum;
+  item[PF.lastName]=d.LastName;item[PF.firstName]=d.FirstName;
+  item[PF.middleInitials]=d.MiddleInitials;item[PF.nationality]=d.Nationality;
+  item[PF.organization]=d.Organization;item[PF.natoRank]=d.NATORank;
+  item[PF.passport]=d.PassportNumber;item[PF.commPhone]=d.CommercialPhone;
+  item[PF.nuEmail]=d.NUEmail;item[PF.nsEmail]=d.NSEmail;item[PF.ivsn]=d.IVSN;
+  item[PF.contactRemarks]=d.ContactRemarks;
+  var arrISO=parseDate(d.ArrivalDate);if(arrISO)item[PF.arrivalDate]=arrISO;
+  var depISO=parseDate(d.DepartureDate);if(depISO)item[PF.departureDate]=depISO;
+  item[PF.arrivalTime]=d.ArrivalTime;item[PF.departureTime]=d.DepartureTime;
+  item[PF.milCom]=d.MilCom;item[PF.flightIn]=d.TrainFlightIn;item[PF.flightOut]=d.TrainFlightOut;
+  item[PF.airfieldIn]=d.AirfieldIn;item[PF.airfieldOut]=d.AirfieldOut;
+  item[PF.carModel]=d.CarModelColor;item[PF.licensePlate]=d.LicensePlate;item[PF.hotel]=d.HotelName;
+  item[PF.hasLaptop]=(d.HasLaptop||"").toUpperCase()==="YES";
+  item[PF.laptopBrand]=(d.LaptopType?" "+d.LaptopType:"")+(d.LaptopBrand?" "+d.LaptopBrand:"");
+  item[PF.laptopSerial]=d.LaptopSerial;
+  item[PF.wantsMeal]=false;item[PF.mealDays]="";item[PF.mealTotal]=0;
+  item[PF.regDate]=new Date().toISOString();
+  item[PF.status]=ST.PENDING;item[PF.rejectReason]="";
+  /* allocateCounter() already committed the counter, so there is no second write here. */
+  return apiPost(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items",item,ptET)
+    .then(function(){return loadAll();})
+    .then(function(){
+      setMsg("imp-msg","success","✔ Imported as Pass "+padNum(passNum,3)+". Add meal via Edit.");
+      activeEvId=evIdStr;
+      setTimeout(function(){
+        closeImport();
+        var s=document.getElementById("ev-filter");if(s)s.value=evIdStr;
+        filterChanged();renderEvList();
+      },2000);
+    });
+  }).catch(function(e){setMsg("imp-msg","error","Import failed: "+String(e));});
+};
+
+/* ══════════════════════════════════════════
+   STATS
+══════════════════════════════════════════ */
+window.showStats=function(){
+  if(!activeEvId){notify("Select an event first.","warn");return;}
+  var ev=events.find(function(e){return String(e[EF.id])===activeEvId;});if(!ev)return;
+  var pts=participants.filter(function(p){return String(p[PF.eventID])===activeEvId;});
+  var active=pts.filter(function(p){return p[PF.status]!==ST.CANCELLED&&p[PF.status]!==ST.REJECTED;});
+  var approved=active.filter(function(p){return p[PF.status]===ST.APPROVED;});
+  var pending=active.filter(function(p){return p[PF.status]===ST.PENDING;});
+  var rej=pts.filter(function(p){return p[PF.status]===ST.REJECTED;});
+  var canc=pts.filter(function(p){return p[PF.status]===ST.CANCELLED;});
+  var meal=active.filter(function(p){return spBool(p[PF.wantsMeal]);});
+  var mealAmt=meal.reduce(function(a,p){return a+parseFloat(p[PF.mealTotal]||0);},0);
+  var hasClear=active.filter(function(p){return p[PF.clearanceURL]&&p[PF.clearanceURL].length>4;});
+  function sb(l,v,c){return"<div style='background:#f8fafc;border:1px solid #e5e7eb;border-left:4px solid "+c+";border-radius:7px;padding:12px;'><div style='font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;'>"+l+"</div><div style='font-size:22px;font-weight:900;color:"+c+";'>"+v+"</div></div>";}
+  var h="<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;'>";
+  h+=sb("Total Active",active.length,"#003087");
+  h+=sb("Approved",approved.length,"#166534");
+  h+=sb("Pending",pending.length,"#d97706");
+  h+=sb("Rejected",rej.length,"#7c3aed");
+  h+=sb("Cancelled",canc.length,"#b91c1c");
+  h+=sb("With Meal",meal.length,"#0f766e");
+  h+=sb("Meal Total",mealAmt.toFixed(2)+" €","#0f766e");
+  h+=sb("Clearance OK",hasClear.length,"#1d4ed8");
+  h+="</div>";
+  document.getElementById("stats-title").innerHTML="📈 "+esc(ev[EF.eventName]);
+  document.getElementById("stats-body").innerHTML=h;
+  document.getElementById("stats-modal").style.display="flex";
+};
+window.closeStats=function(){document.getElementById("stats-modal").style.display="none";};
+
+/* ══════════════════════════════════════════
+   EXPORT CSV
+══════════════════════════════════════════ */
+window.exportCSV=function(){
+  if(!activeEvId){notify("Select an event first.","warn");return;}
+  var ev=events.find(function(e){return String(e[EF.id])===activeEvId;});if(!ev)return;
+  var pts=participants.filter(function(p){return String(p[PF.eventID])===activeEvId;});
+  if(!pts.length){notify("No participants.","warn");return;}
+  var rows=[["Pass","Status","Last Name","First Name","Rank","Organization","Nationality","NS Email","NU Email","Phone","Arrival","Departure","Hotel","Meal Days","Total €","Clearance"]];
+  pts.forEach(function(p){
+    var mealLabel=mealDaysLabel(p[PF.mealDays],ev);
+    rows.push([padNum(p[PF.passNumber]||"",3),p[PF.status]||"",p[PF.lastName]||"",p[PF.firstName]||"",p[PF.natoRank]||"",p[PF.organization]||"",p[PF.nationality]||"",p[PF.nsEmail]||"",p[PF.nuEmail]||"",p[PF.commPhone]||"",fmtDate(p[PF.arrivalDate]),fmtDate(p[PF.departureDate]),p[PF.hotel]||"",mealLabel,parseFloat(p[PF.mealTotal]||0).toFixed(2),(p[PF.clearanceURL]?"YES":"NO")]);
+  });
+  var csv=rows.map(function(r){return r.map(function(c){return'"'+String(c).replace(/"/g,'""')+'"';}).join(",");}).join("\n");
+  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download=(ev[EF.eventName]||"export").replace(/\s+/g,"_")+".csv";
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+};
+
+/* ══════════════════════════════════════════
+   PRINT PASSES
+══════════════════════════════════════════ */
+window.printPasses=function(){
+  if(!activeEvId){notify("Select an event first.","warn");return;}
+  var ev=events.find(function(e){return String(e[EF.id])===activeEvId;});if(!ev)return;
+  var pts=participants.filter(function(p){return String(p[PF.eventID])===activeEvId&&p[PF.status]!==ST.CANCELLED&&p[PF.status]!==ST.REJECTED;});
+  if(!pts.length){notify("No active participants.","warn");return;}
+  var html=passCSS()+"<div style='padding:0;'>";
+  pts.forEach(function(p){html+=buildPass(ev,p);});
+  html+="</div>";
+  document.getElementById("pass-content").innerHTML=html;
+  document.getElementById("pass-modal").style.display="flex";
+};
+window.closePass=function(){document.getElementById("pass-modal").style.display="none";};
+window.doPrintPass=function(){printHTML(document.getElementById("pass-content").innerHTML);};
+
+function buildPass(ev,p){
+  var num=padNum(p[PF.passNumber]||"",3);
+  var issueDate=new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}).toUpperCase();
+  return`<div style="width:190mm;min-height:62mm;border:2px solid #1d3557;font-family:Arial;display:flex;margin-bottom:6mm;page-break-inside:avoid;">
+  <!-- LEFT SIDE -->
+  <div style="width:90mm;border-right:2px solid #1d3557;display:flex;flex-direction:column;">
+    <!-- Blue header -->
+    <div style="background:#003087;color:#fff;text-align:center;padding:3mm 2mm 2mm;">
+      <div style="font-size:11pt;font-weight:900;letter-spacing:1px;">HQ HQ</div>
+      <div style="font-size:9pt;font-weight:700;letter-spacing:.5px;">SECURITY PASS : ${esc(num)}</div>
+    </div>
+    <!-- Emblem row -->
+    <div style="display:flex;align-items:center;justify-content:space-around;padding:3mm 4mm;">
+      <div style="width:20mm;height:20mm;display:flex;align-items:center;justify-content:center;">${NATO_SVG}</div>
+      <div style="flex:1;text-align:center;">
+        <div style="font-size:10pt;">Name: <b>${esc(p[PF.firstName])}</b></div>
+        <div style="font-size:10pt;">SURNAME: <b>${esc(p[PF.lastName])}</b></div>
+        <div style="font-size:10pt;">RANK: <b>${esc(p[PF.natoRank])}</b></div>
+      </div>
+      <div style="width:20mm;height:20mm;display:flex;align-items:center;justify-content:center;">${HQ_SVG}</div>
+    </div>
+    <!-- Red expiry bar -->
+    <div style="background:#c00;color:#fff;text-align:center;font-size:9pt;font-weight:900;padding:2mm;margin-top:auto;">
+      EXP. DATE : ${fmtDate(ev[EF.endDate])}
+    </div>
+    <!-- Dark red event bar -->
+    <div style="background:#8b0000;color:#fff;text-align:center;font-size:8.5pt;font-weight:900;padding:1.5mm;">
+      ${esc(ev[EF.eventName])}
+    </div>
+  </div>
+  <!-- RIGHT SIDE -->
+  <div style="flex:1;padding:3mm 4mm;">
+    <div style="color:#c00;font-size:9pt;font-weight:900;text-align:center;margin-bottom:3mm;">
+      ISSUE DATE: ${issueDate}<br>WARNING
+    </div>
+    <div style="font-size:7.5pt;line-height:1.6;text-align:justify;">
+      FOR OFFICIAL USE OF THE PERSON IDENTIFIED, USE OR POSSESION EXCEPT AS PRESCRIBED IS UNLAWFUL.<br>
+      THE LOSS OF THIS PASS MUST BE REPORTED TO THE ISSUING AUTHORITY IMMEDIATELY.<br>
+      IF YOU FIND THIS CARD PLEASE HAND IT OVER TO THE NEAREST MILITARY UNIT.
+    </div>
+    <div style="font-size:8pt;font-weight:700;text-align:right;margin-top:4mm;">
+      THE PROVOST MARSHALL
+    </div>
+  </div>
+</div>`;
+}
+
+/* ══════════════════════════════════════════
+   PRINT PAF
+══════════════════════════════════════════ */
+window.viewPAF=function(id){
+  var p=participants.find(function(x){return x[PF.id]===id;});if(!p)return;
+  var ev=events.find(function(e){return String(e[EF.id])===String(p[PF.eventID]);})||{};
+  document.getElementById("paf-content").innerHTML=pafCSS()+buildPAF(ev,p);
+  document.getElementById("paf-modal").style.display="flex";
+};
+window.printAllPAFs=function(){
+  if(!activeEvId){notify("Select an event first.","warn");return;}
+  var ev=events.find(function(e){return String(e[EF.id])===activeEvId;});if(!ev)return;
+  var pts=participants.filter(function(p){return String(p[PF.eventID])===activeEvId&&p[PF.status]!==ST.CANCELLED;});
+  if(!pts.length){notify("No participants.","warn");return;}
+  var html=pafCSS();
+  pts.forEach(function(p,i){html+=buildPAF(ev,p)+(i<pts.length-1?'<div style="page-break-after:always;"></div>':'');});
+  document.getElementById("paf-content").innerHTML=html;
+  document.getElementById("paf-modal").style.display="flex";
+};
+window.closePAF=function(){document.getElementById("paf-modal").style.display="none";};
+window.doPrintPAF=function(){printHTML(document.getElementById("paf-content").innerHTML);};
+
+function buildPAF(ev,p){
+  return`<div class="paf-page">
+<div class="paf-top">UNCLASSIFIED</div>
+<div class="paf-head">
+  <div>${NATO_SVG}</div>
+  <div class="paf-head-text">
+    <div class="paf-ev">${esc(ev[EF.eventName]||p[PF.eventName]||"")}</div>
+    <div class="paf-form-title">PERSONAL ADMINISTRATIVE FORM</div>
+    <div class="paf-email">Contact: ${esc(ev[EF.mgrEmailNS]||"")} / ${esc(ev[EF.mgrEmailNU]||"")}</div>
+  </div>
+  <div class="paf-ret">Return NLT:<br><b style="color:#c00;">${fmtDate(ev[EF.endDate])}</b></div>
+  <div>${HQ_SVG}</div>
+</div>
+<div class="paf-sec">GENERAL INFORMATION</div>
+<table class="paf-tbl">
+<tr><td class="pl">Last name:</td><td class="pv"><b>${esc(p[PF.lastName])}</b></td><td class="pl">First name:</td><td class="pv"><b>${esc(p[PF.firstName])}</b></td><td class="pl">Middle:</td><td class="pv">${esc(p[PF.middleInitials])}</td></tr>
+<tr><td class="pl">Organization:</td><td class="pv" colspan="3">${esc(p[PF.organization])}</td><td class="pl">Nationality:</td><td class="pv">${esc(p[PF.nationality])}</td></tr>
+<tr><td class="pl">NATO Rank:</td><td class="pv">${esc(p[PF.natoRank])}</td><td class="pl">Passport/ID:</td><td class="pv">${esc(p[PF.passport])}</td><td class="pl">Phone:</td><td class="pv">${esc(p[PF.commPhone])}</td></tr>
+<tr><td class="pl">NU Email:</td><td class="pv">${esc(p[PF.nuEmail])}</td><td class="pl">NS Email:</td><td class="pv">${esc(p[PF.nsEmail])}</td><td class="pl">IVSN:</td><td class="pv">${esc(p[PF.ivsn])}</td></tr>
+<tr><td class="pl">Remarks:</td><td class="pv" colspan="5">${esc(p[PF.contactRemarks])}</td></tr>
+</table>
+<div class="paf-sec">MEANS OF TRAVEL</div>
+<table class="paf-tbl">
+<tr><td class="pl">ARRIVAL DATE:</td><td class="pv py"><b>${fmtDate(p[PF.arrivalDate])}</b></td><td class="pl">MIL/COM:</td><td class="pv py">${esc(p[PF.milCom])}</td><td class="pl">LOCAL TIME:</td><td class="pv py">${esc(p[PF.arrivalTime])}</td></tr>
+<tr><td class="pl">FLIGHT/TRAIN IN:</td><td class="pv py">${esc(p[PF.flightIn])}</td><td class="pl">AIRFIELD/STATION:</td><td class="pv py">${esc(p[PF.airfieldIn])}</td><td class="pl">CAR:</td><td class="pv py">${esc(p[PF.carModel])}</td></tr>
+<tr><td class="pl">DEPARTURE DATE:</td><td class="pv py"><b>${fmtDate(p[PF.departureDate])}</b></td><td class="pl">MIL/COM:</td><td class="pv py">${esc(p[PF.milCom])}</td><td class="pl">LOCAL TIME:</td><td class="pv py">${esc(p[PF.departureTime])}</td></tr>
+<tr><td class="pl">FLIGHT/TRAIN OUT:</td><td class="pv py">${esc(p[PF.flightOut])}</td><td class="pl">AIRFIELD/STATION:</td><td class="pv py">${esc(p[PF.airfieldOut])}</td><td class="pl">LICENSE PLATE:</td><td class="pv py">${esc(p[PF.licensePlate])}</td></tr>
+<tr><td class="pl">HOTEL:</td><td class="pv py" colspan="5">${esc(p[PF.hotel])}</td></tr>
+</table>
+<div class="paf-sec">PERSONAL ELECTRONIC EQUIPMENT</div>
+<div style="display:flex;align-items:center;gap:8mm;margin-top:3mm;">
+<div style="font-size:8.5pt;font-weight:700;">YES <span style="display:inline-flex;width:14px;height:14px;border:1.5px solid #333;align-items:center;justify-content:center;">${spBool(p[PF.hasLaptop])?"X":""}</span></div>
+<div style="font-size:8.5pt;font-weight:700;">NO <span style="display:inline-flex;width:14px;height:14px;border:1.5px solid #333;align-items:center;justify-content:center;">${!spBool(p[PF.hasLaptop])?"X":""}</span></div>
+<table class="paf-tbl"><tr><th style="background:#e8edf5;border:1px solid #aaa;padding:2mm;">BRAND</th><th style="background:#e8edf5;border:1px solid #aaa;padding:2mm;">SERIAL</th></tr>
+<tr><td style="border:1px solid #aaa;padding:2mm;">${esc(p[PF.laptopBrand])}</td><td style="border:1px solid #aaa;padding:2mm;">${esc(p[PF.laptopSerial])}</td></tr></table>
+</div>
+<div class="paf-hotels">${ORG_HOTELS ? "Hotels: " + esc(ORG_HOTELS) : ""}</div>
+<div class="paf-top" style="margin-top:6mm;">UNCLASSIFIED</div>
+</div>`;
+}
+
+/* ══════════════════════════════════════════
+   PRINT RECEIPT
+══════════════════════════════════════════ */
+  /* A receipt is a financial document, so its number is allocated once — the first time the
+     receipt is printed — and then stored on the participant. Reprinting shows the same
+     number. Allocation goes through allocateCounter(), so two managers printing at the same
+     moment cannot be handed the same number. Receipts are numbered per event. */
+  function ensureReceiptNumber(p){
+    if(p[PF.receiptNumber])return Promise.resolve(p);
+    return allocateCounter(p[PF.eventID],"ReceiptCounter").then(function(n){
+      var u={};u[PF.receiptNumber]=n;
+      return apiMerge(web()+"/_api/web/lists/getbytitle('"+PT_LIST+"')/items("+p[PF.id]+")",u,ptET)
+        .then(function(){p[PF.receiptNumber]=n;return p;});
+    });
+  }
+
+  window.printReceipt=function(id){
+    var p=participants.find(function(x){return x[PF.id]===id;});if(!p)return;
+    var ev=events.find(function(e){return String(e[EF.id])===String(p[PF.eventID]);})||{};
+    ensureReceiptNumber(p).then(function(){
+      document.getElementById("rcpt-content").innerHTML=rcptCSS()+"<div style='padding:8mm;'>"+buildReceipt(ev,p)+buildReceipt(ev,p)+"</div>";
+      document.getElementById("rcpt-modal").style.display="flex";
+    }).catch(function(e){notify("Could not allocate a receipt number: "+String(e),"error");});
+  };
+
+  window.printAllReceipts=function(){
+    if(!activeEvId){notify("Select an event first.","warn");return;}
+    var ev=events.find(function(e){return String(e[EF.id])===activeEvId;});if(!ev)return;
+    var pts=participants.filter(function(p){return String(p[PF.eventID])===activeEvId&&spBool(p[PF.wantsMeal])&&p[PF.status]!==ST.CANCELLED;});
+    if(!pts.length){notify("No meal participants.","warn");return;}
+    /* One at a time, so the numbers come out in order rather than in whatever order
+       parallel requests happen to finish. */
+    pts.reduce(function(chain,p){
+      return chain.then(function(){return ensureReceiptNumber(p);});
+    },Promise.resolve())
+      .then(function(){
+        var html=rcptCSS()+"<div style='padding:8mm;'>";
+        pts.forEach(function(p){html+=buildReceipt(ev,p);});
+        html+="</div>";
+        document.getElementById("rcpt-content").innerHTML=html;
+        document.getElementById("rcpt-modal").style.display="flex";
+      })
+      .catch(function(e){notify("Could not allocate receipt numbers: "+String(e),"error");});
+  };
+
+window.closeRcpt=function(){document.getElementById("rcpt-modal").style.display="none";};
+window.doPrintRcpt=function(){printHTML(document.getElementById("rcpt-content").innerHTML);};
+
+function buildReceipt(ev,p){
+  var total=parseFloat(p[PF.mealTotal]||0).toFixed(2);
+  var rcptNum=padNum(p[PF.receiptNumber]||"",2);
+  var mgrSign=(ev[EF.mgrRank]||"")+" "+(ev[EF.mgrName]||"")+" "+(ev[EF.mgrSurname]||"");
+  var mgrUnit=ev[EF.mgrUnit]||ORG_UNIT;
+  var today=new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"2-digit"});
+  var evName=esc(ev[EF.eventName]||"");
+  var ptName=esc((p[PF.natoRank]||"")+" "+p[PF.lastName]+" "+p[PF.firstName]).trim();
+  var org=esc(p[PF.organization]||"");
+  var startD=fmtDate(ev[EF.startDate]);
+  var endD=fmtDate(ev[EF.endDate]);
+  return`<div style="border:1px solid #999;padding:10mm;margin-bottom:8mm;font-family:Arial;page-break-inside:avoid;min-height:110mm;">
+  <!-- HEADER -->
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:6mm;">
+    <div style="width:28mm;height:28mm;display:flex;align-items:center;justify-content:center;">${NATO_SVG}</div>
+    <div style="text-align:center;flex:1;padding:0 4mm;">
+      <div style="font-size:12pt;font-weight:900;color:#003087;letter-spacing:.5px;">${ORG_NAME}</div>
+      <div style="font-size:8pt;color:#555;margin-top:1mm;">${ORG_SITE}</div>
+      <div style="font-size:8pt;color:#555;">${ORG_CITY}</div>
+      <div style="font-size:7.5pt;color:#1d4ed8;margin-top:1mm;">${ORG_WEB}</div>
+      <div style="font-size:11pt;font-weight:900;color:#c00;margin-top:3mm;">${evName}</div>
+      <div style="font-size:12pt;font-weight:900;margin-top:1mm;">RECEIPT</div>
+    </div>
+    <div style="width:28mm;height:28mm;display:flex;align-items:center;justify-content:center;">${HQ_SVG}</div>
+  </div>
+  <!-- BODY TEXT -->
+  <p style="font-size:9.5pt;line-height:1.7;text-align:justify;margin:0 0 4mm 0;">
+    ${ORG_SECTION} hereby declares that &nbsp;<b>${total} €</b>&nbsp; is collected as Lunch Fees from
+    <b>${ptName} from &nbsp;${org}</b>&nbsp;
+    during ${evName} at HQ's premises from ${startD} to ${endD} at ${ORG_CITY}.
+  </p>
+  <div style="font-size:9pt;margin-bottom:1mm;">${ORG_CITY}, ${today}</div>
+  <!-- FEES -->
+  <div style="font-size:9.5pt;margin-top:3mm;">
+    <div>Lunch Fees &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; :&nbsp;&nbsp; ${total} €</div>
+    <div>Non Admin Fees &nbsp;:&nbsp;&nbsp; 00,00 €</div>
+    <div style="margin-top:2mm;">Nr ${rcptNum}</div>
+  </div>
+  <!-- SIGNATURE -->
+  <div style="text-align:right;font-size:9.5pt;font-weight:600;margin-top:8mm;line-height:1.7;">
+    ${esc(mgrSign)}<br>
+    ${esc(mgrUnit)}
+  </div>
+</div>`;
+}
+
+/* ══════════════════════════════════════════
+   MODAL HELPERS
+══════════════════════════════════════════ */
+function showModal(id,title,body){
+  document.getElementById(id+"-title").innerHTML=title;
+  document.getElementById(id+"-body").innerHTML=body;
+  document.getElementById(id).style.display="flex";
+}
+window.closeModal=function(id){document.getElementById(id).style.display="none";};
+
+/* notify(text, type) — the page's own message box, used instead of alert().
+   type: "info" (default) | "success" | "warn" | "error". Closes on OK, on the
+   X, or with Escape, and returns focus behaviour to the browser default. */
+function notify(text, type){
+  var kind = type || "info";
+  var titles = {info:"Notice", success:"Done", warn:"Check this first", error:"Something went wrong"};
+  var head = document.getElementById("ntf-head");
+  head.className = "mhead ntf-head-" + kind;
+  document.getElementById("ntf-title").textContent = titles[kind] || titles.info;
+  document.getElementById("ntf-body").textContent = String(text);
+  document.getElementById("ntf-modal").style.display = "flex";
+  var ok = document.getElementById("ntf-ok");
+  if (ok) ok.focus();
+}
+window.notify = notify;
+window.closeNotify = function(){
+  document.getElementById("ntf-modal").style.display = "none";
+};
+document.addEventListener("keydown", function(e){
+  if ((e.key === "Escape" || e.keyCode === 27)) {
+    var m = document.getElementById("ntf-modal");
+    if (m && m.style.display === "flex") closeNotify();
+  }
+});
+
+function setMsg(id,type,txt){
+  var el=document.getElementById(id);if(!el)return;
+  var colors={error:"#b91c1c",success:"#166534",info:"#1d4ed8"};
+  el.style.color=colors[type]||"#334155";el.innerHTML=txt;
+}
+
+function nf(label,id,typeOrVal,val){
+  /* nf(label, id, value) or nf(label, id, "date", value) */
+  var type="text",v="";
+  if(typeof typeOrVal==="string"&&typeOrVal==="date"){type="date";v=val||"";}
+  else{v=typeOrVal||"";}
+  return"<div class='form-field'><label>"+label+"</label><input id='"+id+"' type='"+type+"' value='"+esc(v)+"' style='border:1px solid #cbd5e1;border-radius:6px;padding:7px;font-size:13px;width:100%;box-sizing:border-box;'></div>";
+}
+
+/* ══════════════════════════════════════════
+   MODALS HTML
+══════════════════════════════════════════ */
+function buildModals(){
+  return`
+<!-- EVENT MODAL -->
+<!-- MESSAGE MODAL — replaces the browser's alert() throughout this page -->
+<div id="ntf-modal" class="modal" role="alertdialog" aria-modal="true" aria-labelledby="ntf-title">
+  <div class="mbox-sm">
+    <div id="ntf-head" class="mhead ntf-head-info">
+      <div id="ntf-title" class="mtitle"></div>
+      <button type="button" class="mclose" onclick="closeNotify()" aria-label="Close">&#10005;</button>
+    </div>
+    <div id="ntf-body" class="ntf-body"></div>
+    <div class="ntf-actions"><button type="button" id="ntf-ok" class="btn-primary" onclick="closeNotify()">OK</button></div>
+  </div>
+</div>
+
+<div id="ev-modal" class="modal"><div class="mbox">
+  <div class="mhead"><div id="ev-modal-title" class="mtitle"></div><button type="button" class="mclose" onclick="closeModal('ev-modal')">✕</button></div>
+  <div id="ev-modal-body" class="mbody"></div>
+</div></div>
+
+<!-- PARTICIPANT EDIT MODAL -->
+<div id="pt-modal" class="modal"><div class="mbox-wide">
+  <div class="mhead"><div id="pt-modal-title" class="mtitle"></div><button type="button" class="mclose" onclick="closeModal('pt-modal')">✕</button></div>
+  <div id="pt-modal-body" class="mbody"></div>
+</div></div>
+
+<!-- REJECT MODAL -->
+<div id="rej-modal" class="modal"><div class="mbox-sm">
+  <div class="mhead" style="background:#b91c1c;"><div class="mtitle">✖ Reject Registration</div><button type="button" class="mclose" onclick="closeRej()">✕</button></div>
+  <div class="mbody">
+    <p style="font-size:13px;">Rejecting: <b id="rej-name"></b></p>
+    <input type="hidden" id="rej-id">
+    <div class="form-field">
+      <label style="color:#b91c1c;">Reason for Rejection *</label>
+      <textarea id="rej-reason" rows="3" placeholder="e.g. Missing security clearance / Incomplete PAF..."
+        style="width:100%;box-sizing:border-box;border:2px solid #b91c1c;border-radius:7px;padding:9px;font-size:13px;resize:vertical;margin-top:4px;"></textarea>
+      <div style="font-size:11px;color:#64748b;margin-top:4px;">Visible to participant in their portal.</div>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn-cancel" onclick="closeRej()">Cancel</button>
+      <button type="button" class="btn-red" onclick="confirmReject()">✖ Confirm Rejection</button>
+    </div>
+    <div id="rej-msg" style="margin-top:8px;font-size:13px;font-weight:600;min-height:18px;"></div>
+  </div>
+</div></div>
+
+<!-- IMPORT MODAL -->
+<div id="imp-modal" class="modal"><div class="mbox-sm">
+  <div class="mhead" style="background:#d97706;"><div class="mtitle">📋 Manual Import from Excel</div><button type="button" class="mclose" onclick="closeImport()">✕</button></div>
+  <div id="imp-body" class="mbody"></div>
+</div></div>
+
+<!-- STATS MODAL -->
+<div id="stats-modal" class="modal"><div class="mbox-sm">
+  <div class="mhead"><div id="stats-title" class="mtitle">📈 Stats</div><button type="button" class="mclose" onclick="closeStats()">✕</button></div>
+  <div id="stats-body" class="mbody"></div>
+</div></div>
+
+<!-- PASS MODAL -->
+<div id="pass-modal" class="modal"><div class="mbox-wide">
+  <div class="mhead"><div class="mtitle">🪪 Security Passes</div>
+    <div style="display:flex;gap:8px;"><button type="button" onclick="doPrintPass()" style="border:0;background:#c8a400;color:#1d3557;border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:700;">🖨 Print</button>
+    <button type="button" class="mclose" onclick="closePass()">✕</button></div>
+  </div>
+  <div id="pass-content" style="padding:14px;overflow:auto;max-height:78vh;"></div>
+</div></div>
+
+<!-- PAF MODAL -->
+<div id="paf-modal" class="modal"><div class="mbox-wide">
+  <div class="mhead"><div class="mtitle">📄 PAF</div>
+    <div style="display:flex;gap:8px;"><button type="button" onclick="doPrintPAF()" style="border:0;background:#c8a400;color:#1d3557;border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:700;">🖨 Print</button>
+    <button type="button" class="mclose" onclick="closePAF()">✕</button></div>
+  </div>
+  <div id="paf-content" style="padding:14px;overflow:auto;max-height:78vh;background:#fff;"></div>
+</div></div>
+
+<!-- RECEIPT MODAL -->
+<div id="rcpt-modal" class="modal"><div class="mbox">
+  <div class="mhead"><div class="mtitle">🧾 Receipt(s)</div>
+    <div style="display:flex;gap:8px;"><button type="button" onclick="doPrintRcpt()" style="border:0;background:#c8a400;color:#1d3557;border-radius:6px;padding:6px 12px;cursor:pointer;font-weight:700;">🖨 Print</button>
+    <button type="button" class="mclose" onclick="closeRcpt()">✕</button></div>
+  </div>
+  <div id="rcpt-content" style="padding:14px;overflow:auto;max-height:78vh;"></div>
+</div></div>`;
+}
+
+/* ══════════════════════════════════════════
+   CSS
+══════════════════════════════════════════ */
+function getCSS(){return`<style>
+*{box-sizing:border-box;}
+#hqp-event-manager-webpart{font-family:"Segoe UI", Arial, sans-serif;color:#1d3557;}
+.mgr-wrap{padding:4px;}
+.mgr-header{background:linear-gradient(135deg,#003087,#1d3557);color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;border-radius:8px;margin-bottom:14px;box-shadow:0 4px 14px rgba(0,48,135,.3);}
+.mgr-header-text{text-align:center;}
+.mgr-title{font-size:20px;font-weight:900;letter-spacing:2px;}
+.mgr-sub{font-size:11px;font-weight:600;opacity:.85;letter-spacing:1px;}
+.mgr-card{background:#fff;padding:18px;border-radius:8px;border-top:4px solid #003087;box-shadow:0 4px 14px rgba(0,0,0,.06);}
+.mgr-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:16px;}
+.tb-group{display:flex;flex-direction:column;gap:3px;}
+.tb-label{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.4px;}
+.mgr-select,.mgr-search{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;font-size:12px;min-width:140px;}
+.section-title{font-size:12px;font-weight:700;border-left:4px solid #c8a400;padding-left:8px;margin-bottom:8px;color:#003087;letter-spacing:.5px;text-transform:uppercase;}
+/* BUTTONS */
+.btn-primary{border:0;background:#003087;color:#fff;border-radius:7px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:600;}
+.btn-primary:hover{background:#0041a8;}
+.btn-green{border:0;background:#166534;color:#fff;border-radius:7px;padding:8px 12px;cursor:pointer;font-size:12px;font-weight:600;}
+.btn-blue{border:0;background:#1d4ed8;color:#fff;border-radius:7px;padding:8px 12px;cursor:pointer;font-size:12px;font-weight:600;}
+.btn-grey{border:0;background:#475569;color:#fff;border-radius:7px;padding:8px 12px;cursor:pointer;font-size:12px;font-weight:600;}
+.btn-red{border:0;background:#b91c1c;color:#fff;border-radius:7px;padding:8px 12px;cursor:pointer;font-size:12px;font-weight:600;}
+.btn-import{border:2px solid #d97706;background:#fef3c7;color:#92400e;border-radius:7px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:700;}
+.btn-cancel{border:0;background:#e5e7eb;color:#111827;border-radius:7px;padding:9px 16px;font-weight:600;cursor:pointer;}
+.btn-sm{border:0;border-radius:5px;padding:4px 9px;cursor:pointer;font-size:11px;font-weight:600;color:#fff;white-space:nowrap;}
+/* EVENTS */
+.ev-row{display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border:1px solid #e5e7eb;border-left:4px solid #003087;border-radius:7px;padding:10px 14px;margin-bottom:6px;}
+.ev-info{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.ev-name{font-size:14px;font-weight:700;color:#1d3557;}
+.ev-dates{font-size:12px;color:#64748b;}
+.ev-btns{display:flex;gap:6px;flex-shrink:0;}
+/* TABLE */
+.mgr-table{width:100%;border-collapse:collapse;font-size:12px;}
+.mgr-table th{padding:8px 9px;background:#f8fafc;color:#334155;font-weight:700;font-size:10px;text-transform:uppercase;border-bottom:2px solid #e5e7eb;text-align:left;white-space:nowrap;}
+.mgr-table td{padding:7px 9px;border-bottom:1px solid #f1f5f9;vertical-align:middle;}
+.mgr-table tbody tr:hover{background:#fafbff;}
+/* PILLS & BADGES */
+.pill{display:inline-block;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:700;}
+.pill-green{background:#dcfce7;color:#166534;}
+.pill-blue{background:#dbeafe;color:#1e40af;}
+.pill-grey{background:#f1f5f9;color:#64748b;}
+.badge{color:#fff;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;display:inline-block;}
+.reject-note{margin-top:3px;font-size:10px;color:#7c3aed;background:#ede9fe;border-radius:4px;padding:2px 6px;max-width:140px;}
+/* FORMS */
+.form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-bottom:10px;}
+.form-field{display:flex;flex-direction:column;gap:3px;margin-bottom:7px;}
+#hqp-event-manager-webpart label,.mbody label{font-size:11px;font-weight:700;color:#334155;text-transform:uppercase;}
+.chk-lbl{font-size:13px!important;font-weight:600!important;text-transform:none!important;display:inline-flex;align-items:center;gap:6px;cursor:pointer;}
+.form-divider{font-size:11px;font-weight:700;color:#003087;border-bottom:1px solid #e5e7eb;padding-bottom:5px;margin:10px 0 8px;text-transform:uppercase;}
+.form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px;}
+/* MODALS */
+.ntf-head-info{background:#003087;}
+.ntf-head-success{background:#166534;}
+.ntf-head-warn{background:#b45309;}
+.ntf-head-error{background:#b91c1c;}
+.ntf-body{padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;}
+.ntf-actions{display:flex;justify-content:flex-end;padding:0 20px 18px;}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:99999;padding:20px 12px;overflow-y:auto;}
+.mbox{background:#fff;width:min(860px,96vw);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);}
+.mbox-wide{background:#fff;width:min(1060px,98vw);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);}
+.mbox-sm{background:#fff;width:min(600px,96vw);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);}
+.mhead{background:#003087;color:#fff;padding:13px 17px;display:flex;justify-content:space-between;align-items:center;border-radius:8px 8px 0 0;}
+.mtitle{font-size:16px;font-weight:700;}
+.mclose{border:0;background:#002060;color:#fff;border-radius:6px;padding:5px 11px;cursor:pointer;font-weight:700;font-size:14px;}
+.mbody{padding:16px;}
+
+      #hqp-event-manager-webpart a:focus-visible,
+      #hqp-event-manager-webpart button:focus-visible,
+      #hqp-event-manager-webpart input:focus-visible,
+      #hqp-event-manager-webpart select:focus-visible,
+      #hqp-event-manager-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>`;}
+
+function passCSS(){return`<style>
+@media print{@page{size:A4 portrait;margin:10mm;}body{margin:0;padding:8mm;}}
+body{font-family:Arial;margin:0;padding:8mm;}
+</style>`;}
+function rcptCSS(){return`<style>
+@media print{@page{size:A4 portrait;margin:10mm;}body{margin:0;padding:8mm;}}
+body{font-family:Arial;margin:0;padding:8mm;}
+</style>`;}
+function pafCSS(){return`<style>
+.paf-page{font-family:Arial;font-size:8.5pt;padding:8mm;max-width:200mm;background:#fff;}
+.paf-top{text-align:center;font-size:8pt;font-weight:700;color:#555;margin-bottom:2mm;}
+.paf-head{display:flex;align-items:center;gap:3mm;border:2px solid #1d3557;padding:3mm;margin-bottom:3mm;}
+.paf-head-text{flex:1;text-align:center;}
+.paf-ev{font-size:10pt;font-weight:900;color:#003087;}
+.paf-form-title{font-size:12pt;font-weight:900;color:#003087;}
+.paf-email{font-size:7pt;color:#555;}
+.paf-ret{font-size:8pt;text-align:center;border:1px solid #999;padding:2mm;min-width:28mm;}
+.paf-sec{background:#1d3557;color:#fff;font-size:8.5pt;font-weight:700;padding:2mm 4mm;margin:2mm 0 0;}
+.paf-tbl{width:100%;border-collapse:collapse;font-size:8pt;}
+.paf-tbl td{border:1px solid #aaa;padding:1.8mm 3mm;vertical-align:middle;}
+.pl{background:#e8edf5;font-weight:700;white-space:nowrap;font-size:7.5pt;color:#1d3557;}
+.pv{background:#fff;min-width:18mm;}
+.py{background:#fffde7!important;}
+.paf-hotels{font-size:7.5pt;color:#555;margin-top:4mm;border-top:1px solid #ddd;padding-top:3mm;line-height:1.5;}
+@media print{.paf-page{padding:5mm;}@page{size:A4;margin:5mm;}}
+</style>`;}
+
+/* ══════════════════════════════════════════
+   BOOT
+══════════════════════════════════════════ */
+init();
+})();
+</script>

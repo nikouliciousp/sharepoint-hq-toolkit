@@ -1,0 +1,218 @@
+<!-- ============================================================================
+     GLOBAL ALERT POPUP
+     Shows a full-screen, acknowledgeable alert on every page that carries it,
+     driven by one SharePoint list. Polls that list and raises the newest
+     unacknowledged message with an audible tone.
+
+     This fragment renders nothing of its own: the root div exists so the
+     fragment can confirm it was placed on the page, and the overlay is
+     appended to document.body because it must cover the whole viewport.
+     ============================================================================ -->
+<div id="hqp-global-alert-webpart"></div>
+
+<script>
+(function () {
+  "use strict";
+  var container = document.getElementById("hqp-global-alert-webpart");
+  if (!container) return;
+
+  /* ── CONFIGURATION ──────────────────────────────────────────────────────── */
+  var LIST_TITLE       = "GlobalMessages";
+  var AUDIO_URL        = "/SiteAssets/alert-tone.mp3";   // upload your own
+  var AUTO_CLOSE_MIN   = 5;                              // minutes
+  var POLL_SECONDS     = 30;
+
+  var SITE = (window._spPageContextInfo && window._spPageContextInfo.webAbsoluteUrl)
+             || location.origin;
+
+  var listUrl = SITE + "/_api/web/lists/getbytitle('" +
+                encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+                "')/items?$orderby=ID desc&$top=1";
+
+  /* ── DATA ───────────────────────────────────────────────────────────────── */
+  function readNewest(onDone) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", listUrl, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+    xhr.onload = function () {
+      if (xhr.status < 200 || xhr.status >= 300) {
+        if (window.console) console.warn("Global alert: list read failed, status " + xhr.status);
+        return;
+      }
+      var rows;
+      try { rows = JSON.parse(xhr.responseText).d.results; }
+      catch (e) { if (window.console) console.warn("Global alert: bad response", e); return; }
+      if (rows && rows.length) onDone(rows[0]);
+    };
+    xhr.onerror = function () {
+      if (window.console) console.warn("Global alert: could not reach " + LIST_TITLE);
+    };
+    xhr.send();
+  }
+
+  /* ── RENDER ─────────────────────────────────────────────────────────────── */
+  function show(item) {
+    var title = item.Title || "SYSTEM ALERT";
+    var audience = item.Audience || "";
+    var messageBody = item.MessageBody || item.Body || item.Message ||
+                      item.Description || item.Title;
+
+    var moreInfoUrl = null;
+    if (item.MoreInfoUrl) {
+      if (item.MoreInfoUrl.Url) moreInfoUrl = item.MoreInfoUrl.Url;
+      else if (typeof item.MoreInfoUrl === "string") moreInfoUrl = item.MoreInfoUrl.split(",")[0];
+    }
+
+    // One acknowledgement per message, per browser. Clearing site data shows it again.
+    var messageKey = "hqGlobalAlert_" + (item.Id || item.ID);
+    try { if (localStorage.getItem(messageKey) === "acknowledged") return; }
+    catch (e) { /* private mode: show it every time rather than not at all */ }
+
+    /* audio — browsers block autoplay until the page has been interacted with,
+       so fall back to starting the tone on the first click anywhere */
+    var tone = null;
+    try {
+      tone = new Audio(SITE + AUDIO_URL);
+      tone.loop = true;
+      tone.volume = 1.0;
+      tone.play().catch(function () {
+        document.addEventListener("click", function once() {
+          tone.play().catch(function () {});
+          document.removeEventListener("click", once);
+        });
+      });
+    } catch (e) {
+      if (window.console) console.warn("Global alert: audio unavailable", e);
+    }
+
+    /* focus ring, matching the rest of the repository. The overlay is appended to
+       document.body rather than to the root div, so its styles are injected once
+       here instead of living under the root id. */
+    if (!document.getElementById("hqp-global-alert-style")) {
+      var st = document.createElement("style");
+      st.id = "hqp-global-alert-style";
+      st.textContent =
+        "#hqp-global-alert-overlay button:focus-visible{outline:2px solid #4ea8de;" +
+        "outline-offset:2px;}";
+      document.head.appendChild(st);
+    }
+
+    var overlay = document.createElement("div");
+    overlay.id = "hqp-global-alert-overlay";
+    overlay.setAttribute("role", "alertdialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", title);
+    overlay.style.cssText =
+      "position:fixed;top:0;left:0;width:100vw;height:100vh;display:flex;" +
+      "align-items:center;justify-content:center;background:rgba(0,0,0,0.6);" +
+      "backdrop-filter:blur(2px);z-index:99999;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#0b1f3b;color:#f4f7fb;border-radius:14px;padding:24px 28px;" +
+      "max-width:650px;width:90%;max-height:80vh;display:flex;flex-direction:column;" +
+      "box-shadow:0 14px 40px rgba(0,0,0,0.45);border:1px solid #4f6fae;" +
+      "font-family:'Segoe UI', Arial, sans-serif;row-gap:16px;";
+
+    var header = document.createElement("div");
+    header.style.cssText = "display:flex;align-items:center;column-gap:12px;";
+
+    var badge = document.createElement("div");
+    badge.textContent = "ALERT";
+    badge.style.cssText =
+      "font-size:11px;letter-spacing:0.2em;font-weight:700;padding:4px 10px;" +
+      "border-radius:999px;border:1px solid #ffc857;color:#ffc857;text-transform:uppercase;";
+
+    var titleEl = document.createElement("div");
+    titleEl.textContent = title;                      // text node — not parsed as HTML
+    titleEl.style.cssText = "font-size:18px;font-weight:600;text-transform:uppercase;";
+
+    header.appendChild(badge);
+    header.appendChild(titleEl);
+
+    var audienceBar = null;
+    if (audience && audience.trim() !== "") {
+      audienceBar = document.createElement("div");
+      audienceBar.textContent = "Audience: " + audience;
+      audienceBar.style.cssText =
+        "font-size:12px;padding:6px 10px;border-radius:999px;" +
+        "background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.16);" +
+        "align-self:flex-start;";
+    }
+
+    var body = document.createElement("div");
+    body.style.cssText = "font-size:14px;line-height:1.5;flex:1;overflow-y:auto;padding-right:4px;";
+    /* MessageBody is a rich-text column, so it is inserted as HTML on purpose —
+       escaping it would print the markup instead of rendering it. This is the one
+       place in this repository that does so. Whoever can write to GlobalMessages
+       can therefore run script on every page carrying this fragment: restrict
+       write access on that list to the people who are allowed to raise alerts.
+       See the README, Permissions. */
+    body.innerHTML = messageBody;
+
+    var actions = document.createElement("div");
+    actions.style.cssText =
+      "display:flex;justify-content:space-between;align-items:center;" +
+      "flex-shrink:0;margin-top:12px;";
+
+    var leftActions = document.createElement("div");
+    leftActions.style.cssText = "display:flex;column-gap:8px;";
+
+    if (moreInfoUrl) {
+      var moreInfoBtn = document.createElement("button");
+      moreInfoBtn.type = "button";
+      moreInfoBtn.textContent = "More info";
+      moreInfoBtn.style.cssText =
+        "padding:6px 14px;border-radius:999px;border:1px solid #8ba2d8;" +
+        "background:transparent;color:#f4f7fb;font-size:12px;cursor:pointer;";
+      moreInfoBtn.onclick = function () { window.open(moreInfoUrl, "_blank"); };
+      leftActions.appendChild(moreInfoBtn);
+    }
+
+    var okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.textContent = "Acknowledge";
+    okBtn.style.cssText =
+      "padding:8px 18px;border-radius:999px;border:none;background:#ffc857;" +
+      "color:#131722;font-weight:600;cursor:pointer;text-transform:uppercase;";
+
+    var autoCloseTimer = null;
+
+    function close() {
+      if (autoCloseTimer) clearTimeout(autoCloseTimer);
+      try { if (tone) { tone.pause(); tone.currentTime = 0; } } catch (e) {}
+      try { localStorage.setItem(messageKey, "acknowledged"); } catch (e) {}
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+
+    okBtn.onclick = close;
+
+    /* Escape acknowledges as well — a modal that traps the keyboard is worse than
+       one that can be dismissed the way every other dialog can. */
+    function onKey(e) {
+      if (e.key === "Escape" || e.keyCode === 27) { document.removeEventListener("keydown", onKey); close(); }
+    }
+    document.addEventListener("keydown", onKey);
+
+    var rightActions = document.createElement("div");
+    rightActions.appendChild(okBtn);
+    actions.appendChild(leftActions);
+    actions.appendChild(rightActions);
+
+    box.appendChild(header);
+    if (audienceBar) box.appendChild(audienceBar);
+    box.appendChild(body);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    okBtn.focus();
+
+    autoCloseTimer = setTimeout(close, AUTO_CLOSE_MIN * 60 * 1000);
+  }
+
+  /* ── START ──────────────────────────────────────────────────────────────── */
+  function poll() { readNewest(show); }
+  poll();
+  setInterval(poll, POLL_SECONDS * 1000);
+})();
+</script>

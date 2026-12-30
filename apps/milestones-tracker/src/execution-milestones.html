@@ -1,0 +1,338 @@
+<div id="hqp-milestones-execution-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-milestones-execution-webpart");
+  if (!container) return;
+
+  /* =========================
+     SET THE IMAGE PATHS HERE
+     Up to 4 images from SharePoint
+     Leave a slot as "" to skip it — blanks are filtered out
+  ========================== */
+  var imageUrls = [
+    "/your-site/execution/EXECUTION%20MILESTONES/TESSOC%20G%2B89.PNG",
+    "/your-site/execution/EXECUTION%20MILESTONES/G%2B89%20METEO.PNG",
+    "",
+    ""
+  ].filter(function (url) {
+    return url && url.trim() !== "";
+  }).slice(0, 4);
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function getImageTitle(url) {
+    if (!url) return "Untitled";
+
+    var cleanUrl = url.split("?")[0].split("#")[0];
+    var fileName = cleanUrl.substring(cleanUrl.lastIndexOf("/") + 1);
+
+    try {
+      fileName = decodeURIComponent(fileName);
+    } catch (e) {}
+
+    fileName = fileName.replace(/\.(jpg|jpeg|png|gif|webp|svg|bmp)$/i, "");
+    fileName = fileName.replace(/[_-]+/g, " ");
+    fileName = fileName.replace(/\s+/g, " ").trim();
+
+    return fileName || "Untitled";
+  }
+
+  var slidesData = imageUrls.map(function (url) {
+    return {
+      url: url,
+      title: getImageTitle(url)
+    };
+  });
+
+  var sliderId = "hqp-slider-" + Math.floor(Math.random() * 1000000);
+  var titleId = "hqp-slider-title-" + Math.floor(Math.random() * 1000000);
+
+  container.innerHTML = `
+    <style>
+      #hqp-milestones-execution-webpart,
+      #hqp-milestones-execution-webpart * {
+        box-sizing: border-box;
+        font-family:"Segoe UI", Arial, sans-serif;
+      }
+
+      #hqp-milestones-execution-webpart {
+        width: 100%;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-section-title {
+        font-size: 14px;
+        font-weight: 700;
+        margin: 0 0 15px 0;
+        border-left: 4px solid #4ea8de;
+        padding-left: 10px;
+        color: #1d3557;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-card {
+        background: #fff;
+        padding: 16px;
+        border-radius: 8px;
+        border-top: 4px solid #1d3557;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+      }
+
+      #hqp-milestones-execution-webpart .hqp-slide-title {
+        background: #1d3557;
+        color: #fff;
+        padding: 14px 18px;
+        border-radius: 6px;
+        text-align: center;
+        font-size: 20px;
+        font-weight: 700;
+        margin: 0 0 14px 0;
+        letter-spacing: 0.3px;
+        min-height: 54px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-slider {
+        position: relative;
+        width: 100%;
+        min-height: 420px;
+        background: #dfe6ee;
+        border-radius: 6px;
+        overflow: hidden;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-slides {
+        position: relative;
+        width: 100%;
+        height: 420px;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-slide {
+        display: none;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-slide.active {
+        display: block;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-slide img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #dfe6ee;
+        display: block;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-nav {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 42px;
+        height: 42px;
+        border: none;
+        border-radius: 50%;
+        background: rgba(29, 53, 87, 0.88);
+        color: #fff;
+        font-size: 22px;
+        line-height: 42px;
+        text-align: center;
+        cursor: pointer;
+        z-index: 5;
+        transition: background 0.2s ease;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-nav:hover {
+        background: rgba(39, 76, 119, 0.95);
+      }
+
+      #hqp-milestones-execution-webpart .hqp-nav-left {
+        left: 12px;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-nav-right {
+        right: 12px;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-dots {
+        position: absolute;
+        left: 50%;
+        bottom: 12px;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 8px;
+        z-index: 5;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.65);
+        border: 1px solid rgba(29, 53, 87, 0.35);
+        cursor: pointer;
+        transition: transform 0.2s ease, background 0.2s ease;
+      }
+
+      #hqp-milestones-execution-webpart .hqp-dot.active {
+        background: #1d3557;
+        transform: scale(1.1);
+      }
+
+      #hqp-milestones-execution-webpart .hqp-empty {
+        height: 420px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #6b7280;
+        text-align: center;
+        padding: 20px;
+        font-weight: 500;
+        background: #dfe6ee;
+        border-radius: 6px;
+      }
+
+      @media (max-width: 992px) {
+        #hqp-milestones-execution-webpart .hqp-slider,
+        #hqp-milestones-execution-webpart .hqp-slides,
+        #hqp-milestones-execution-webpart .hqp-empty {
+          min-height: 300px;
+          height: 300px;
+        }
+
+        #hqp-milestones-execution-webpart .hqp-slide-title {
+          font-size: 18px;
+        }
+      }
+
+      @media (max-width: 600px) {
+        #hqp-milestones-execution-webpart .hqp-slider,
+        #hqp-milestones-execution-webpart .hqp-slides,
+        #hqp-milestones-execution-webpart .hqp-empty {
+          min-height: 240px;
+          height: 240px;
+        }
+
+        #hqp-milestones-execution-webpart .hqp-nav {
+          width: 36px;
+          height: 36px;
+          font-size: 20px;
+          line-height: 36px;
+        }
+
+        #hqp-milestones-execution-webpart .hqp-slide-title {
+          font-size: 16px;
+          min-height: 48px;
+          padding: 12px 14px;
+        }
+      }
+
+      #hqp-milestones-execution-webpart a:focus-visible,
+      #hqp-milestones-execution-webpart button:focus-visible,
+      #hqp-milestones-execution-webpart input:focus-visible,
+      #hqp-milestones-execution-webpart select:focus-visible,
+      #hqp-milestones-execution-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+    <div class="hqp-section">
+      <h3 class="hqp-section-title">EXECUTION MILESTONES</h3>
+      <div class="hqp-card">
+        ${
+          slidesData.length === 0
+            ? `<div class="hqp-empty">No milestone images configured</div>`
+            : `
+              <div class="hqp-slide-title" id="${titleId}">
+                ${escapeHtml(slidesData[0].title)}
+              </div>
+
+              <div class="hqp-slider" id="${sliderId}">
+                <div class="hqp-slides">
+                  ${slidesData.map(function (item, index) {
+                    return `
+                      <div class="hqp-slide ${index === 0 ? "active" : ""}" data-index="${index}" data-title="${escapeHtml(item.title)}">
+                        <img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title)}">
+                      </div>
+                    `;
+                  }).join("")}
+                </div>
+
+                ${slidesData.length > 1 ? `
+                  <button type="button" class="hqp-nav hqp-nav-left" aria-label="Previous image">&#10094;</button>
+                  <button type="button" class="hqp-nav hqp-nav-right" aria-label="Next image">&#10095;</button>
+
+                  <div class="hqp-dots">
+                    ${slidesData.map(function (_, index) {
+                      return `<span class="hqp-dot ${index === 0 ? "active" : ""}" data-index="${index}"></span>`;
+                    }).join("")}
+                  </div>
+                ` : ""}
+              </div>
+            `
+        }
+      </div>
+    </div>
+  `;
+
+  if (slidesData.length <= 1) return;
+
+  var slider = container.querySelector("#" + sliderId);
+  var titleBox = container.querySelector("#" + titleId);
+  if (!slider || !titleBox) return;
+
+  var slides = slider.querySelectorAll(".hqp-slide");
+  var dots = slider.querySelectorAll(".hqp-dot");
+  var prevBtn = slider.querySelector(".hqp-nav-left");
+  var nextBtn = slider.querySelector(".hqp-nav-right");
+  var currentIndex = 0;
+
+  function showSlide(index) {
+    if (index < 0) index = slides.length - 1;
+    if (index >= slides.length) index = 0;
+
+    slides.forEach(function (slide, i) {
+      slide.classList.toggle("active", i === index);
+    });
+
+    dots.forEach(function (dot, i) {
+      dot.classList.toggle("active", i === index);
+    });
+
+    var activeSlide = slides[index];
+    var activeTitle = activeSlide.getAttribute("data-title") || "Untitled";
+    titleBox.textContent = activeTitle;
+
+    currentIndex = index;
+  }
+
+  prevBtn.addEventListener("click", function () {
+    showSlide(currentIndex - 1);
+  });
+
+  nextBtn.addEventListener("click", function () {
+    showSlide(currentIndex + 1);
+  });
+
+  dots.forEach(function (dot) {
+    dot.addEventListener("click", function () {
+      var index = parseInt(dot.getAttribute("data-index"), 10);
+      showSlide(index);
+    });
+  });
+})();
+</script>

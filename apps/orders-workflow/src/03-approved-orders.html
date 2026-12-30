@@ -1,0 +1,255 @@
+<div id="hqp-orders-approved-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-orders-approved-webpart");
+  if (!container) return;
+
+  var LIST_TITLE = "Orders Register";
+  var allItems = [];
+
+  var receiverOptions = [
+    "HICON",
+    "SIDECON",
+    "LOCON"
+
+];
+
+  function getWebUrl() {
+    return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || location.origin;
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  }
+
+  function normalize(v) {
+    return String(v || "").trim().toLowerCase();
+  }
+
+  function uniqueSorted(list) {
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      if (list[i]) seen[list[i]] = true;
+    }
+    return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b); });
+  }
+
+  function formatDate(value) {
+    if (!value) return "";
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return value;
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return pad(d.getDate()) + "/" + pad(d.getMonth()+1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function renderOptions(values, placeholder) {
+    var html = '<option value="">' + escapeHtml(placeholder) + '</option>';
+    for (var i = 0; i < values.length; i++) {
+      html += '<option value="' + escapeHtml(values[i]) + '">' + escapeHtml(values[i]) + '</option>';
+    }
+    return html;
+  }
+
+  function getFriendlyError(xhr, fallbackMessage) {
+    if (!xhr) return fallbackMessage || "Unknown error.";
+    if (xhr.status === 401 || xhr.status === 403) {
+      return "You do not have sufficient permissions to view approved orders.";
+    }
+    return fallbackMessage || ("Operation failed. HTTP " + xhr.status);
+  }
+
+  function getOpenFileUrl(fileUrl) {
+    if (!fileUrl) return "#";
+    return fileUrl + (fileUrl.indexOf("?") > -1 ? "&" : "?") + "web=1";
+  }
+
+  function loadItems() {
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" + encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')" +
+      "/items?$top=5000" +
+      "&$select=Id,Title,OrderNumber,FileName,OrderSubject,OrderType,Direction,DrafterFullName,DrafterEmail,Drafter,Receiver,SecurityClassification,FileUrl,SubmittedAt,SubmissionStatus" +
+      "&$filter=SubmissionStatus eq 'APPROVED'" +
+      "&$orderby=SubmittedAt desc";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allItems = (data.d && data.d.results) ? data.d.results : [];
+          initFilters();
+          renderList();
+        } catch (e) {
+          renderError("Failed to parse approved orders.");
+        }
+      } else {
+        renderError(getFriendlyError(xhr, "Failed to load approved orders."));
+      }
+    };
+    xhr.onerror = function () {
+      renderError("Network error while loading approved orders.");
+    };
+    xhr.send();
+  }
+
+  function initFilters() {
+    var directions = uniqueSorted(allItems.map(function (x) { return x.Direction; }).filter(Boolean));
+var types = uniqueSorted(allItems.map(function (x) { return x.OrderType; }).filter(Boolean));
+var drafters = uniqueSorted(allItems.map(function (x) { return x.Drafter; }).filter(Boolean));
+
+container.querySelector("#hqp-orders-approved-direction").innerHTML = renderOptions(directions, "All Directions");
+container.querySelector("#hqp-orders-approved-type").innerHTML = renderOptions(types, "All Order Types");
+container.querySelector("#hqp-orders-approved-name").innerHTML = renderOptions(receiverOptions, "All Receivers");
+container.querySelector("#hqp-orders-approved-branch").innerHTML = renderOptions(drafters, "All Drafters");
+  }
+
+  function getFilteredItems() {
+    var text = normalize(container.querySelector("#hqp-orders-approved-search").value);
+    var direction = container.querySelector("#hqp-orders-approved-direction").value;
+    var type = container.querySelector("#hqp-orders-approved-type").value;
+    var receiver = container.querySelector("#hqp-orders-approved-name").value;
+    var branch = container.querySelector("#hqp-orders-approved-branch").value;
+    var fromDate = container.querySelector("#hqp-orders-approved-from").value;
+    var toDate = container.querySelector("#hqp-orders-approved-to").value;
+
+    return allItems.filter(function (item) {
+      var s = [
+        item.Title || "",
+        item.OrderNumber || "",
+        item.FileName || "",
+        item.OrderSubject || "",
+        item.OrderType || "",
+        item.DrafterFullName || "",
+        item.DrafterEmail || "",
+        item.Direction || "",
+        item.Drafter || "",
+        item.Receiver || ""
+      ].join(" ");
+
+      if (text && normalize(s).indexOf(text) === -1) return false;
+      if (direction && item.Direction !== direction) return false;
+      if (type && item.OrderType !== type) return false;
+      if (receiver) {
+  var itemReceivers = (item.Receiver || "")
+    .split(";")
+    .map(function (x) { return x.trim(); });
+
+  if (itemReceivers.indexOf(receiver) === -1) return false;
+}
+      if (branch && item.Drafter !== branch) return false;
+
+      var itemDate = item.SubmittedAt ? new Date(item.SubmittedAt) : null;
+      if (fromDate && itemDate && itemDate < new Date(fromDate + "T00:00:00")) return false;
+      if (toDate && itemDate && itemDate > new Date(toDate + "T23:59:59")) return false;
+
+      return true;
+    });
+  }
+
+  function renderList() {
+    var items = getFilteredItems();
+    var content = container.querySelector("#hqp-orders-approved-content");
+    var count = container.querySelector("#hqp-orders-approved-count");
+    count.textContent = items.length + " result(s)";
+
+    if (!items.length) {
+      content.innerHTML = '<div class="hqp-empty">No approved orders found.</div>';
+      return;
+    }
+
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      html += ''
+        + '<a class="hqp-item" href="' + escapeHtml(getOpenFileUrl(item.FileUrl)) + '" target="_blank" rel="noopener noreferrer">'
+        + '  <div class="hqp-item-main">'
+        + '    <div class="hqp-item-title">' + escapeHtml(item.OrderNumber || "-") + ' — ' + escapeHtml(item.FileName || item.Title || "Untitled") + '</div>'
+        + '    <div class="hqp-item-meta">'
+        + '      <span><strong>Subject:</strong> ' + escapeHtml(item.OrderSubject || "-") + '</span>'
+        + '      <span><strong>Type:</strong> ' + escapeHtml(item.OrderType || "-") + '</span>'
+        + '      <span><strong>Receiver:</strong> ' + escapeHtml(item.Receiver || "-") + '</span>'
+        + '      <span><strong>Direction:</strong> ' + escapeHtml(item.Direction || "-") + '</span>'
+        + '      <span><strong>Drafter:</strong> ' + escapeHtml(item.Drafter || "-") + '</span>'
+        + '      <span><strong>Classification:</strong> ' + escapeHtml(item.SecurityClassification || "-") + '</span>'
+        + '      <span><strong>Submitted:</strong> ' + escapeHtml(formatDate(item.SubmittedAt) || "-") + '</span>'
+        + '    </div>'
+        + '  </div>'
+        + '  <div class="hqp-arrow" aria-hidden="true">&#8250;</div>'
+        + '</a>';
+    }
+
+    content.innerHTML = html;
+  }
+
+  function renderError(message) {
+    container.querySelector("#hqp-orders-approved-content").innerHTML = '<div class="hqp-error">' + escapeHtml(message) + '</div>';
+  }
+
+  function render() {
+    container.innerHTML = ''
+      + '<style>'
+      + '#hqp-orders-approved-webpart,#hqp-orders-approved-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqp-orders-approved-webpart .hqp-section-title{font-size:14px;font-weight:700;margin:0 0 15px 0;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}'
+      + '#hqp-orders-approved-webpart .hqp-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}'
+      + '#hqp-orders-approved-webpart .hqp-filters{display:grid;grid-template-columns:1.4fr .8fr .9fr .9fr .9fr .65fr .65fr;gap:10px;margin-bottom:18px;}'
+      + '#hqp-orders-approved-webpart .hqp-field{display:flex;flex-direction:column;gap:6px;}'
+      + '#hqp-orders-approved-webpart .hqp-label{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;}'
+      + '#hqp-orders-approved-webpart .hqp-input,#hqp-orders-approved-webpart .hqp-select{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:10px 12px;font-size:14px;}'
+      + '#hqp-orders-approved-webpart .hqp-toolbar{display:flex;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px;}'
+      + '#hqp-orders-approved-webpart .hqp-results-scroll{max-height:620px;overflow-y:auto;padding-right:4px;}'
+      + '#hqp-orders-approved-webpart .hqp-item{display:flex;justify-content:space-between;gap:16px;align-items:center;background:#f8fafc;border:1px solid #d9e1ea;border-radius:8px;padding:14px 16px;text-decoration:none;margin-bottom:10px;}'
+      + '#hqp-orders-approved-webpart .hqp-item:hover{background:#f8fafc;border-color:#cbd5e1;}'
+      + '#hqp-orders-approved-webpart .hqp-item-title{color:#1d3557;font-size:15px;font-weight:700;margin-bottom:8px;}'
+      + '#hqp-orders-approved-webpart .hqp-item-meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:#475569;font-size:12px;}'
+      + '#hqp-orders-approved-webpart .hqp-arrow{font-size:28px;color:#5b7490;}'
+      + '#hqp-orders-approved-webpart .hqp-empty,#hqp-orders-approved-webpart .hqp-error{padding:18px;border-radius:6px;font-size:14px;}'
+      + '#hqp-orders-approved-webpart .hqp-empty{background:#f8fafc;border:1px solid #d9e1ea;color:#475569;}'
+      + '#hqp-orders-approved-webpart .hqp-error{background:#fff6f6;border:1px solid #f1b8b8;color:#8b1e1e;}'
+      + '@media (max-width:1200px){#hqp-orders-approved-webpart .hqp-filters{grid-template-columns:1.4fr .8fr .9fr .9fr .9fr .65fr .65fr;}}'
+      + '#hqp-orders-approved-webpart a:focus-visible,#hqp-orders-approved-webpart button:focus-visible,#hqp-orders-approved-webpart input:focus-visible,#hqp-orders-approved-webpart select:focus-visible,#hqp-orders-approved-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '</style>'
+
+      + '<div class="hqp-section">'
+      + '  <h3 class="hqp-section-title">Approved HQ Orders</h3>'
+      + '  <div class="hqp-card">'
+      + '    <div class="hqp-filters">'
+      + '      <div class="hqp-field"><label class="hqp-label">Search</label><input type="text" class="hqp-input" id="hqp-orders-approved-search" placeholder="Number, title, file name, subject..."></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Direction</label><select class="hqp-select" id="hqp-orders-approved-direction"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Order Type</label><select class="hqp-select" id="hqp-orders-approved-type"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Drafter</label><select class="hqp-select" id="hqp-orders-approved-branch"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">Receiver</label><select class="hqp-select" id="hqp-orders-approved-name"></select></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">From Date</label><input type="date" class="hqp-input" id="hqp-orders-approved-from"></div>'
+      + '      <div class="hqp-field"><label class="hqp-label">To Date</label><input type="date" class="hqp-input" id="hqp-orders-approved-to"></div>'
+      + '    </div>'
+      + '    <div class="hqp-toolbar"><div><strong>Sorted:</strong> Most recent first</div><div id="hqp-orders-approved-count" role="status" aria-live="polite">0 result(s)</div></div>'
+      + '    <div class="hqp-results-scroll" role="region" aria-label="Approved orders" id="hqp-orders-approved-content"><div class="hqp-empty">Loading approved orders...</div></div>'
+      + '  </div>'
+      + '</div>';
+
+    var selectors = [
+      "#hqp-orders-approved-search",
+      "#hqp-orders-approved-direction",
+      "#hqp-orders-approved-type",
+      "#hqp-orders-approved-name",
+      "#hqp-orders-approved-branch",
+      "#hqp-orders-approved-from",
+      "#hqp-orders-approved-to"
+    ];
+
+    for (var i = 0; i < selectors.length; i++) {
+      var el = container.querySelector(selectors[i]);
+      el.addEventListener("input", renderList);
+      el.addEventListener("change", renderList);
+    }
+  }
+
+  render();
+  loadItems();
+})();
+</script>

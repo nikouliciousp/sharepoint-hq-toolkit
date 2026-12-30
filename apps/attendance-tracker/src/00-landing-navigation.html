@@ -1,0 +1,92 @@
+<!-- ============================================================================
+     HQ ATTENDANCE — LANDING
+     Navigation for the attendance pages. Shows the cards the signed-in user can
+     actually use, so a branch officer is not sent to the G1 dashboard.
+     Requires hq-attendance-core.js in SiteAssets — see the application README.
+     ============================================================================ -->
+<script src="/your-site/SiteAssets/hq-attendance-core.js"></script>
+<div id="hqa-landing-webpart"></div>
+<script>
+(function () {
+  "use strict";
+  var container = document.getElementById("hqa-landing-webpart");
+  if (!container) return;
+
+  /* ⚠️ REPLACE every url with your own site path. */
+  var PAGES = [
+    { key: "entry",     title: "Branch Attendance",  desc: "Record this week for your branch and submit the daily report.",
+      url: "/your-site/attendance/SitePages/Branch%20Attendance.aspx",  roles: ["BSO", "G1_MANAGER"] },
+    { key: "roster",    title: "Roster",             desc: "Who is in the branch, their PE status and posting window.",
+      url: "/your-site/attendance/SitePages/Roster.aspx",               roles: ["BSO", "G1_MANAGER"] },
+    { key: "dashboard", title: "G1 Dashboard",       desc: "Every branch: manning, absence, COS slide, readiness, holidays.",
+      url: "/your-site/attendance/SitePages/G1%20Dashboard.aspx",       roles: ["G1_MANAGER"] }
+  ];
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  }
+
+  function styles() {
+    return '<style>'
+      + '#hqa-landing-webpart,#hqa-landing-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqa-landing-webpart{width:100%;color:#1d3557;}'
+      + '#hqa-landing-webpart .hqa-title{font-size:14px;font-weight:700;margin:0 0 15px;border-left:4px solid #4ea8de;padding-left:10px;text-transform:uppercase;letter-spacing:.5px;}'
+      + '#hqa-landing-webpart .hqa-who{font-size:12.5px;color:#475569;margin-bottom:14px;}'
+      + '#hqa-landing-webpart .hqa-who b{color:#1d3557;}'
+      + '#hqa-landing-webpart .hqa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;}'
+      + '#hqa-landing-webpart .hqa-card{display:block;background:#fff;padding:22px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease;}'
+      + '#hqa-landing-webpart .hqa-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.1);}'
+      + '#hqa-landing-webpart .hqa-card-t{font-size:15px;font-weight:700;margin-bottom:8px;}'
+      + '#hqa-landing-webpart .hqa-card-d{font-size:12.5px;color:#475569;line-height:1.6;}'
+      + '#hqa-landing-webpart .hqa-card-a{font-size:12px;color:#2d78b7;font-weight:700;margin-top:12px;}'
+      + '#hqa-landing-webpart .hqa-warn{background:#fef3c7;border:1px solid #fcd34d;color:#78350f;padding:12px 15px;border-radius:8px;font-size:13px;line-height:1.6;}'
+      + '#hqa-landing-webpart a:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '</style>';
+  }
+
+  function render(me) {
+    var h = styles() + '<h3 class="hqa-title">Attendance</h3>';
+
+    if (!me || !me.role) {
+      h += '<div class="hqa-warn"><b>You are not registered as an attendance officer.</b><br>'
+        + 'Your account' + (me && me.user && me.user.email ? ' (' + esc(me.user.email) + ')' : '')
+        + ' is not in the <b>Attendance Officers</b> list, so none of these pages knows whose data to show. '
+        + 'Ask G1 to add you with your branch.</div>';
+      container.innerHTML = h;
+      return;
+    }
+
+    h += '<div class="hqa-who">Signed in as <b>' + esc(me.user.title || me.user.email) + '</b> &middot; '
+      + (me.role === "G1_MANAGER" ? '<b>G1 manager</b> — all branches'
+                                  : '<b>branch officer</b> — ' + esc(me.branch)) + '</div>';
+
+    h += '<div class="hqa-grid">';
+    PAGES.filter(function (p) { return p.roles.indexOf(me.role) > -1; }).forEach(function (p) {
+      h += '<a class="hqa-card" href="' + esc(p.url) + '">'
+        + '<div class="hqa-card-t">' + esc(p.title) + '</div>'
+        + '<div class="hqa-card-d">' + esc(p.desc) + '</div>'
+        + '<div class="hqa-card-a">Open &rarr;</div></a>';
+    });
+    h += '</div>';
+    container.innerHTML = h;
+  }
+
+  if (!window.HQA) {
+    /* Without the core the cards can still be shown, just not filtered by role. */
+    var h = styles() + '<h3 class="hqa-title">Attendance</h3>'
+      + '<div class="hqa-warn"><b>hq-attendance-core.js did not load</b>, so the cards below are not '
+      + 'filtered by your role. Upload it to this site\'s SiteAssets library.</div><div class="hqa-grid">';
+    PAGES.forEach(function (p) {
+      h += '<a class="hqa-card" href="' + esc(p.url) + '"><div class="hqa-card-t">' + esc(p.title) + '</div>'
+        + '<div class="hqa-card-d">' + esc(p.desc) + '</div><div class="hqa-card-a">Open &rarr;</div></a>';
+    });
+    container.innerHTML = h + '</div>';
+    return;
+  }
+
+  container.innerHTML = styles() + '<h3 class="hqa-title">Attendance</h3>'
+    + '<div class="hqa-who">Loading…</div>';
+  window.HQA.whoAmI().then(render).catch(function () { render(null); });
+})();
+</script>

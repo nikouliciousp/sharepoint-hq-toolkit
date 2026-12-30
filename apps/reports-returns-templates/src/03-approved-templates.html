@@ -1,0 +1,601 @@
+<!-- ============================================================
+     RRT — SCRIPT 3: APPROVED TEMPLATE LIBRARY v4
+     Page: rrt-library
+     Includes: Filter, Detail Modal, Matrix (A3 print), Excel Export
+     ============================================================ -->
+
+     <div id="hqp-rrt-approved-webpart"></div>
+
+     <script>
+     (function(){
+
+  /* ── notify(text, type) ──────────────────────────────────────────────────
+     The page's own message box, used instead of the browser's alert(). Built
+     from DOM nodes with inline styles so it needs no stylesheet of its own and
+     cannot collide with the host page. Closes on OK or Escape.
+     type: "info" (default) | "success" | "warn" | "error"                     */
+  function notify(text, type) {
+    var kind   = type || "info";
+    var colour = { info: "#1d3557", success: "#166534", warn: "#b45309", error: "#b91c1c" };
+    var title  = { info: "Notice", success: "Done",
+                   warn: "Check this first", error: "Something went wrong" };
+    var c = colour[kind] || colour.info;
+
+    var existing = document.getElementById("hqp-notify-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var ov = document.createElement("div");
+    ov.id = "hqp-notify-overlay";
+    ov.setAttribute("role", "alertdialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;" +
+      "align-items:center;justify-content:center;z-index:99999;padding:20px;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#fff;width:min(560px,96vw);border-radius:8px;overflow:hidden;" +
+      "box-shadow:0 24px 64px rgba(0,0,0,.3);font-family:'Segoe UI', Arial, sans-serif;";
+
+    var head = document.createElement("div");
+    head.textContent = title[kind] || title.info;
+    head.style.cssText = "background:" + c + ";color:#fff;padding:13px 17px;font-size:15px;font-weight:700;";
+
+    var body = document.createElement("div");
+    body.textContent = String(text);
+    body.style.cssText =
+      "padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;padding:0 20px 18px;";
+
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.style.cssText =
+      "border:0;background:" + c + ";color:#fff;border-radius:7px;padding:8px 18px;" +
+      "cursor:pointer;font-size:13px;font-weight:600;";
+    ok.onfocus = function () { ok.style.outline = "2px solid #4ea8de"; ok.style.outlineOffset = "2px"; };
+    ok.onblur  = function () { ok.style.outline = "none"; };
+
+    function closeNotify() {
+      document.removeEventListener("keydown", onNotifyKey);
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function onNotifyKey(e) { if (e.key === "Escape" || e.keyCode === 27) closeNotify(); }
+    ok.onclick = closeNotify;
+    document.addEventListener("keydown", onNotifyKey);
+
+    actions.appendChild(ok);
+    box.appendChild(head); box.appendChild(body); box.appendChild(actions);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+     /* =========================================================
+        CONFIG
+     ========================================================= */
+     var SITE_URL = "";   /* leave empty — the page resolves its own site */
+     var LIBRARY  = "RRT_Templates";
+
+     /* ══════════════════════════════════════════════════════════════════════════════
+        REFERENCE DATA — defined ONCE per file, derived where possible.
+        ⚠️ These values also exist in the sibling fragments of this application. A value
+        added or renamed here must be changed in the others too, or the form will write
+        something the filters can never match. That is exactly how one area code drifted
+        between the form and the two views and went unnoticed.
+        ALL_UNITS below is the structured source; the flat lists are derived from it.
+        ══════════════════════════════════════════════════════════════════════════════ */
+     var REPORT_TYPES = ["ROUTINE","EVENT DRIVEN ASAP","DAILY","WEEKLY","ON ORDER"];
+     var DIRECTIONS   = ["INCOMING","OUTGOING"];
+
+     var ALL_UNITS = [
+       {group:"Branches",         units:["G1","G2","G3","G3 AIR","G35","G4","G5","G6","G8","G9","F-T","GMED","GENG","HQ SPT","AOCC","MOCC","LEGAD","POLAD","INFLUENCE","PAO","C. STAFF"]},
+       {group:"Control Centers",  units:["TOC","EMBC","JAGIC","CECC","INTEL-FC","LOGOPSEN"]},
+       {group:"WF Troops",        units:["GBAD","AAVN","CIMIC","MP","SIGNAL","MILENG","IFS","PSYOPS","CSSIMED","ISTAR","RECCE","FP","POW","CBRN","CSS"]},
+       {group:"Divisions",        units:["1 DIV","2 DIV","3 DIV","4 DIV"]},
+       {group:"WFC's Reserve",    units:["1 RES BDE","2 RES BDE"]},
+       {group:"HICON/SIDECON",   units:["COMPONENT CMD","CTF","HIGHER CORPS","JLSG","JFAC","CHIEF LO","LO"]},
+       {group:"Internal / Higher",units:["COM","DCOM","COS","OPS","COMM","PLANS","SPT"]}
+     ];
+
+     /* Derived from ALL_UNITS — do not restate these values by hand. */
+     function unitsOf(groupName){
+       var g=ALL_UNITS.filter(function(x){return x.group===groupName;})[0];
+       return g?g.units.slice():[];
+     }
+     var TEMPLATE_OWNERS = unitsOf("Branches");
+     var AREAS           = unitsOf("Control Centers").concat(["MAIN","REAR","EXCON"]);
+     /* Flat list with group info — used by matrix */
+     var ALL_UNITS_FLAT = [];
+     ALL_UNITS.forEach(function(g){
+       g.units.forEach(function(u){ ALL_UNITS_FLAT.push({unit:u,group:g.group}); });
+     });
+
+     var F = {
+       reportName:"ReportName", abbreviation:"Abbreviation", type:"TypeOfReport",
+       reference:"Reference", owner:"TemplateOwner", direction:"ReportDirection",
+       drafter:"Drafter", receiver:"Receiver", responses:"Responses",
+       auth:"ApprovalAuthority", draftDeadline:"DraftersDeadline",
+       fwdSuspense:"ReceiversSuspense", method:"SendReceiveMethod",
+       area:"Area", security:"SecurityClassification",
+       status:"TemplateStatus", version:"TemplateVersion",
+       approvalDate:"ApprovalDate"
+     };
+
+     /* =========================================================
+        STATE
+     ========================================================= */
+     var container=document.getElementById("hqp-rrt-approved-webpart");
+     if(!container) return;
+     var items=[],current=null,visibleItems=[];
+
+     /* =========================================================
+        HELPERS
+     ========================================================= */
+     function web(){
+       /* Resolve from the page, like the rest of the repository, so the fragment works on
+          any site without editing. SITE_URL is only a fallback outside SharePoint context. */
+       return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || SITE_URL || location.origin;
+     }
+     function esc(v){if(v==null)return "";return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");}
+     function apiGet(url){return new Promise(function(res,rej){var x=new XMLHttpRequest();x.open("GET",url,true);x.setRequestHeader("Accept","application/json;odata=verbose");x.onload=function(){if(x.status>=200&&x.status<300){try{res(JSON.parse(x.responseText));}catch(e){rej(e);}}else rej("HTTP "+x.status);};x.onerror=function(){rej("Network error");};x.send();});}
+     function fileUrl(item){
+       /* FileRef is already server-relative ("/site/Library/file.docx"). Returning it as-is
+          lets the browser resolve it against the current host, so the link follows the
+          deployment instead of pointing at whichever host was hardcoded here. */
+       return item.FileRef||"";
+     }
+     function filterOptHtml(arr){
+       return "<option value=''>ALL</option>"+arr.map(function(v){
+         return "<option value='"+esc(v)+"'>"+esc(v)+"</option>";
+       }).join("");
+     }
+     function typeKey(t){if(!t)return "other";return t.toLowerCase().replace(/\s+/g,"-").replace(/[^a-z-]/g,"");}
+     function secKey(s){if(!s)return "unc";if(s.indexOf("SECRET")>=0)return "sec";if(s.indexOf("CONFIDENTIAL")>=0)return "con";if(s.indexOf("RESTRICTED")>=0)return "res";return "unc";}
+     function makeBox(t,v){return "<div class='ibox'><div class='ibox-t'>"+esc(t)+"</div><div class='ibox-v'>"+esc(v||"—")+"</div></div>";}
+
+     /* =========================================================
+        LOAD
+     ========================================================= */
+     function load(){
+       var fields="Id,Title,FileRef,FileLeafRef,"+Object.values(F).join(",");
+       var url=web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items?$select="+fields+"&$filter="+F.status+" eq 'APPROVED'&$orderby=Modified desc&$top=5000";
+       return apiGet(url).then(function(d){items=d.d.results;visibleItems=items.slice();});
+     }
+
+     /* =========================================================
+        RENDER
+     ========================================================= */
+     function render(){
+       container.innerHTML=getStyles()+buildMain()+buildDetailModal()+buildMatrixModal();
+       visibleItems=items.slice();
+       renderTable(visibleItems);
+     }
+
+     function buildMain(){
+       var h="<div class='lib-title'>APPROVED TEMPLATE REPOSITORY</div>";
+       h+="<div class='lib-card'>";
+       h+="<div class='lib-toolbar'>";
+       h+="<div class='lib-filter-group'><span class='lib-filter-label'>Search</span><input class='lib-search' id='lib-fsrch' placeholder='Name, abbr...' oninput='libFilter()'></div>";
+       h+="<div class='lib-filter-group'><span class='lib-filter-label'>Type</span><select class='lib-filter' onchange='libFilter()' id='lib-ftype'>"+filterOptHtml(REPORT_TYPES)+"</select></div>";
+       h+="<div class='lib-filter-group'><span class='lib-filter-label'>Owner</span><select class='lib-filter' onchange='libFilter()' id='lib-fowner'>"+filterOptHtml(TEMPLATE_OWNERS)+"</select></div>";
+       h+="<div class='lib-filter-group'><span class='lib-filter-label'>Direction</span><select class='lib-filter' onchange='libFilter()' id='lib-fdir'>"+filterOptHtml(DIRECTIONS)+"</select></div>";
+       h+="<div class='lib-filter-group'><span class='lib-filter-label'>Area</span><select class='lib-filter' onchange='libFilter()' id='lib-farea'>"+filterOptHtml(AREAS)+"</select></div>";
+       h+="<div class='lib-filter-group' style='justify-content:flex-end;'>";
+       h+="<span class='lib-filter-label'>&nbsp;</span>";
+       h+="<div style='display:flex;gap:6px;'>";
+       h+="<button type='button' class='btn-matrix' onclick='libGenerateMatrix()'>&#128202; Matrix</button>";
+       h+="<button type='button' class='btn-excel' onclick='libExportExcel()'>&#128196; Export Excel</button>";
+       h+="</div></div>";
+       h+="</div>";
+       h+="<div class='lib-count' id='lib-count'></div>";
+       h+="<div class='lib-table-wrap'>";
+       h+="<table class='lib-table' id='lib-table'>";
+       h+="<thead><tr>";
+       h+="<th>#</th><th>Report Name</th><th>Abbr.</th><th>Owner</th>";
+       h+="<th>Type</th><th>Direction</th><th>Reference</th>";
+       h+="<th>Classification</th><th>Responses</th><th>Auth. Authority</th>";
+       h+="<th>Draft Deadline</th><th>Fwd Suspense</th><th>Method</th><th>Area</th>";
+       h+="<th>Actions</th>";
+       h+="</tr></thead>";
+       h+="<tbody id='lib-tbody'></tbody></table></div></div>";
+       return h;
+     }
+
+     function renderTable(list){
+       visibleItems=list;
+       var tbody=document.getElementById("lib-tbody");
+       var cnt=document.getElementById("lib-count");
+       if(!tbody) return;
+       if(cnt) cnt.innerHTML=list.length+" template"+(list.length!==1?"s":"")+" found";
+       if(!list.length){
+         tbody.innerHTML="<tr><td colspan='15' style='padding:18px;color:#64748b;text-align:center;'>No approved templates match your filters.</td></tr>";
+         return;
+       }
+       var h="";
+       list.forEach(function(item,i){
+         var drafters=(item[F.drafter]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+         h+="<tr>";
+         h+="<td style='color:#64748b;font-size:11px;text-align:center;'>"+(i+1)+"</td>";
+         h+="<td><b>"+esc(item[F.reportName])+"</b></td>";
+         h+="<td style='font-weight:700;color:#475569;'>"+esc(item[F.abbreviation])+"</td>";
+         h+="<td>"+esc(item[F.owner])+"</td>";
+         h+="<td><span class='type-badge t-"+typeKey(item[F.type])+"'>"+esc(item[F.type])+"</span></td>";
+         h+="<td><span class='dir-badge "+(item[F.direction]==="INCOMING"?"dir-in":"dir-out")+"'>"+esc(item[F.direction])+"</span></td>";
+         h+="<td style='font-size:11px;'>"+esc(item[F.reference])+"</td>";
+         h+="<td><span class='sec-badge s-"+secKey(item[F.security])+"'>"+esc(item[F.security])+"</span></td>";
+         h+="<td style='font-size:11px;'>"+esc(item[F.responses])+"</td>";
+         h+="<td style='font-size:11px;font-weight:700;'>"+esc(item[F.auth])+"</td>";
+         h+="<td style='font-size:11px;'>"+esc(item[F.draftDeadline])+"</td>";
+         h+="<td style='font-size:11px;'>"+esc(item[F.fwdSuspense])+"</td>";
+         h+="<td style='font-size:11px;'>"+esc(item[F.method])+"</td>";
+         h+="<td style='font-size:11px;'>"+esc(item[F.area])+"</td>";
+         h+="<td style='white-space:nowrap;'>";
+         h+="<a class='link' href='"+fileUrl(item)+"' target='_blank'>Open</a> ";
+         h+="<span class='link' style='margin-left:10px;'onclick='libOpenDetail("+item.Id+")'>Details</span>";
+         h+="</td>";
+         h+="</tr>";
+       });
+       tbody.innerHTML=h;
+     }
+
+     window.libFilter=function(){
+       var q=((document.getElementById("lib-fsrch")||{}).value||"").toLowerCase();
+       var tp=(document.getElementById("lib-ftype")||{value:""}).value;
+       var ow=(document.getElementById("lib-fowner")||{value:""}).value;
+       var di=(document.getElementById("lib-fdir")||{value:""}).value;
+       var ar=(document.getElementById("lib-farea")||{value:""}).value;
+       renderTable(items.filter(function(i){
+         if(tp&&i[F.type]!==tp) return false;
+         if(ow&&i[F.owner]!==ow) return false;
+         if(di&&i[F.direction]!==di) return false;
+         if(ar&&i[F.area]!==ar) return false;
+         if(q&&[i[F.reportName],i[F.abbreviation],i[F.owner],i[F.direction],i[F.area]].join(" ").toLowerCase().indexOf(q)<0) return false;
+         return true;
+       }));
+     };
+
+     /* =========================================================
+        DETAIL MODAL
+     ========================================================= */
+     window.libOpenDetail=function(id){
+       current=items.find(function(x){return x.Id===id;}); if(!current) return;
+       var h="<div class='ibox-grid'>";
+       h+=makeBox("Template Owner",current[F.owner]);
+       h+=makeBox("Type",current[F.type]);
+       h+=makeBox("Direction",current[F.direction]);
+       h+=makeBox("Reference",current[F.reference]);
+       h+=makeBox("Area",current[F.area]);
+       h+=makeBox("Security",current[F.security]);
+       h+=makeBox("Responses",current[F.responses]);
+       h+=makeBox("Approval Authority",current[F.auth]);
+       h+=makeBox("Drafters Deadline",current[F.draftDeadline]);
+       h+=makeBox("Fwd Suspense",current[F.fwdSuspense]);
+       h+=makeBox("Method",current[F.method]);
+       h+=makeBox("Version",current[F.version]);
+       h+="</div>";
+       h+="<div class='dr-pills-wrap'>";
+       h+="<div class='dr-pills-col'><div class='dr-pills-title'>Drafter(s)</div><div class='pills'>";
+       var drafters=(current[F.drafter]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+       drafters.forEach(function(d){h+="<span class='pill-d'>D: "+esc(d)+"</span>";});
+       if(!drafters.length) h+="<span style='color:#64748b;font-size:12px;'>None</span>";
+       h+="</div></div>";
+       h+="<div class='dr-pills-col'><div class='dr-pills-title'>Receiver(s)</div><div class='pills'>";
+       var rcv=(current[F.receiver]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+       rcv.forEach(function(r){h+="<span class='pill-r'>R: "+esc(r)+"</span>";});
+       if(!rcv.length) h+="<span style='color:#64748b;font-size:12px;'>None</span>";
+       h+="</div></div></div>";
+       h+="<div class='detail-section'><div class='detail-section-title'>Template File</div>";
+       h+="<a class='link' href='"+fileUrl(current)+"' target='_blank'>&#128196; "+esc(current.FileLeafRef)+"</a></div>";
+       document.getElementById("lib-modal-title").innerHTML=esc(current[F.reportName])+" <span style='font-size:12px;opacity:.7;font-weight:400;'>"+esc(current[F.abbreviation])+"</span>";
+       document.getElementById("lib-detail-body").innerHTML=h;
+       document.getElementById("lib-detail-modal").style.display="flex";
+     };
+     window.libDetailClose=function(){document.getElementById("lib-detail-modal").style.display="none";};
+
+     /* =========================================================
+        MATRIX MODAL
+     ========================================================= */
+     window.libGenerateMatrix=function(){
+       if(!visibleItems.length){ notify("No templates to display in matrix.","warn"); return; }
+
+       var thStyle="border:1px solid #cbd5e1;padding:6px 8px;font-size:10px;font-weight:700;background:#1d3557;color:#fff;white-space:nowrap;text-align:left;";
+       var thSubStyle="border:1px solid #2d4b73;padding:5px 7px;font-size:10px;font-weight:500;background:#274a75;color:#fff;white-space:nowrap;text-align:center;";
+       var tdStyle="border:1px solid #e5e7eb;padding:6px 8px;vertical-align:middle;font-size:11px;";
+       var tdCStyle="border:1px solid #e5e7eb;padding:4px 6px;vertical-align:middle;text-align:center;";
+
+       /* Build header row 1 — fixed columns + group headers */
+       var FIXED_COLS=[
+         "Report Name","Abbr.","Owner","Type","Direction","Reference",
+         "Security","Responses","Auth. Authority","Draft Deadline","Fwd Suspense","Method","Area"
+       ];
+       var hdr1="<tr>";
+       FIXED_COLS.forEach(function(c){hdr1+="<th rowspan='2' style='"+thStyle+"'>"+c+"</th>";});
+       /* Group span headers */
+       ALL_UNITS.forEach(function(g){
+         hdr1+="<th colspan='"+g.units.length+"' style='"+thStyle+";text-align:center;border-left:2px solid rgba(255,255,255,.3);'>"+g.group+"</th>";
+       });
+       hdr1+="</tr>";
+
+       /* Header row 2 — unit names */
+       var hdr2="<tr>";
+       ALL_UNITS.forEach(function(g,gi){
+         g.units.forEach(function(u,ui){
+           var bl=ui===0?"border-left:2px solid rgba(255,255,255,.3);":"";
+           hdr2+="<th style='"+thSubStyle+bl+"'>"+esc(u)+"</th>";
+         });
+       });
+       hdr2+="</tr>";
+
+       /* Data rows */
+       var dataRows="";
+       visibleItems.forEach(function(item,idx){
+         var drafters=(item[F.drafter]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+         var rcvArr=(item[F.receiver]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+         var rowBg=idx%2===0?"#fff":"#f8fafc";
+         dataRows+="<tr style='background:"+rowBg+";'>";
+         dataRows+="<td style='"+tdStyle+"font-weight:700;'><b>"+esc(item[F.reportName])+"</b></td>";
+         dataRows+="<td style='"+tdStyle+"font-weight:700;color:#475569;'>"+esc(item[F.abbreviation])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.owner])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.type])+"</td>";
+         dataRows+="<td style='"+tdStyle+";font-weight:700;color:"+(item[F.direction]==="INCOMING"?"#0369a1":"#9d174d")+";'>"+esc(item[F.direction])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.reference])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.security])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.responses])+"</td>";
+         dataRows+="<td style='"+tdStyle+"font-weight:700;'>"+esc(item[F.auth])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.draftDeadline])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.fwdSuspense])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.method])+"</td>";
+         dataRows+="<td style='"+tdStyle+"'>"+esc(item[F.area])+"</td>";
+         /* Unit columns */
+         ALL_UNITS.forEach(function(g,gi){
+           g.units.forEach(function(u,ui){
+             var isDraft=drafters.indexOf(u)>=0;
+             var isRcv=rcvArr.indexOf(u)>=0;
+             var bl=ui===0?"border-left:2px solid #cbd5e1;":"";
+             if(isDraft){
+               dataRows+="<td style='"+tdCStyle+bl+"background:#dcfce7;'><b style='color:#166534;font-size:11px;'>D</b></td>";
+             } else if(isRcv){
+               dataRows+="<td style='"+tdCStyle+bl+"background:#dbeafe;'><b style='color:#1e40af;font-size:11px;'>R</b></td>";
+             } else {
+               dataRows+="<td style='"+tdCStyle+bl+"color:#e5e7eb;'>·</td>";
+             }
+           });
+         });
+         dataRows+="</tr>";
+       });
+
+       /* Legend */
+       var legend="<div style='margin-top:10px;display:flex;gap:18px;align-items:center;font-size:12px;color:#374151;'>";
+       legend+="<span style='display:flex;align-items:center;gap:5px;'><span style='display:inline-block;width:20px;height:18px;background:#dcfce7;border:1px solid #ccc;border-radius:3px;text-align:center;font-size:11px;font-weight:700;color:#166534;line-height:18px;'>D</span> Drafter</span>";
+       legend+="<span style='display:flex;align-items:center;gap:5px;'><span style='display:inline-block;width:20px;height:18px;background:#dbeafe;border:1px solid #ccc;border-radius:3px;text-align:center;font-size:11px;font-weight:700;color:#1e40af;line-height:18px;'>R</span> Receiver</span>";
+       legend+="</div>";
+
+       var printInfo="<div style='margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px;'>";
+       printInfo+="<div><b style='font-size:15px;color:#1d3557;'>R&amp;R STANDARDIZATION MATRIX — HQ</b>";
+       printInfo+="<div style='font-size:11px;color:#64748b;margin-top:3px;'>Generated: "+new Date().toLocaleString()+" | "+visibleItems.length+" templates</div></div>";
+       printInfo+="<button type='button' onclick='libPrintMatrix()' style='border:0;background:#1d3557;color:#fff;border-radius:7px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:600;'>&#128424; Print A3</button>";
+       printInfo+="</div>";
+
+       var html=printInfo;
+       html+="<div style='overflow:auto;'>";
+       html+="<table id='matrix-tbl' style='border-collapse:collapse;font-family:Segoe UI, Arial, sans-serif;font-size:11px;min-width:100%;'>";
+       html+="<thead>"+hdr1+hdr2+"</thead>";
+       html+="<tbody>"+dataRows+"</tbody></table></div>";
+       html+=legend;
+
+       document.getElementById("lib-matrix-body").innerHTML=html;
+       document.getElementById("lib-matrix-modal").style.display="flex";
+     };
+     window.libPrintMatrix=function(){
+       var body=document.getElementById("lib-matrix-body");
+       if(!body) return;
+       var content=body.innerHTML;
+       var win=window.open("","_blank","width=1400,height=900");
+       var html="<!DOCTYPE html><html><head><meta charset='utf-8'>";
+       html+="<title>R&R Matrix - HQ</title>";
+       html+="<style>";
+       html+="@page{size:A3 landscape;margin:4mm;}";
+       html+="*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}";
+       html+="body{margin:0;padding:2mm;font-family:Arial,sans-serif;}";
+       html+="table{border-collapse:collapse;font-size:8px;white-space:nowrap;}";
+       html+="th{background:#1d3557!important;color:#fff!important;padding:4px 5px;font-size:8px;border:1px solid #2d4b75;font-weight:700;}";
+       html+="td{padding:3px 5px;border:1px solid #e5e7eb;font-size:8px;}";
+       html+="tr:nth-child(even) td{background:#f8fafc!important;}";
+       html+="thead{display:table-header-group;}";
+       html+=".d-badge{background:#dcfce7!important;color:#166534!important;font-weight:700;padding:1px 4px;border-radius:2px;font-size:8px;}";
+       html+=".r-badge{background:#dbeafe!important;color:#1e40af!important;font-weight:700;padding:1px 4px;border-radius:2px;font-size:8px;}";
+       html+="button{display:none!important;}";
+       html+="</style></head><body>";
+       html+="<div id='mwrap'>"+content+"</div>";
+       html+="</body></html>";
+       win.document.open();
+       win.document.write(html);
+       win.document.close();
+       /* Auto-scale table to fit A3 width, then print */
+       win.onload=function(){
+         var tbl=win.document.querySelector("table");
+         if(tbl){
+           var pageW=410*3.7795;
+           var tblW=tbl.offsetWidth;
+           if(tblW>pageW){
+             var scale=pageW/tblW;
+             tbl.style.transform="scale("+scale+")";
+             tbl.style.transformOrigin="top left";
+           }
+         }
+         win.focus();
+         win.print();
+       };
+     };
+     window.libMatrixClose=function(){document.getElementById("lib-matrix-modal").style.display="none";};
+
+     /* =========================================================
+        EXCEL EXPORT
+        Uses SheetJS (XLSX) if available — falls back to CSV download
+     ========================================================= */
+     window.libExportExcel=function(){
+       if(!visibleItems.length){ notify("No templates to export.","warn"); return; }
+
+       /* Build header row */
+       var FIXED_HEADERS=[
+         "Report Name","Abbreviation","Owner","Type","Direction","Reference",
+         "Security Classification","Responses","Approval Authority",
+         "Drafters Deadline","Fwd Suspense","Method","Area"
+       ];
+       var allUnitNames=ALL_UNITS_FLAT.map(function(u){return u.unit;});
+       var headers=FIXED_HEADERS.concat(allUnitNames);
+
+       /* Build data rows */
+       var rows=[headers];
+       visibleItems.forEach(function(item){
+         var drafters=(item[F.drafter]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+         var rcvArr=(item[F.receiver]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+         var row=[
+           item[F.reportName]||"",
+           item[F.abbreviation]||"",
+           item[F.owner]||"",
+           item[F.type]||"",
+           item[F.direction]||"",
+           item[F.reference]||"",
+           item[F.security]||"",
+           item[F.responses]||"",
+           item[F.auth]||"",
+           item[F.draftDeadline]||"",
+           item[F.fwdSuspense]||"",
+           item[F.method]||"",
+           item[F.area]||""
+         ];
+         allUnitNames.forEach(function(u){
+           if(drafters.indexOf(u)>=0) row.push("D");
+           else if(rcvArr.indexOf(u)>=0) row.push("R");
+           else row.push("");
+         });
+         rows.push(row);
+       });
+
+       /* Try SheetJS — if not available use CSV */
+       if(window.XLSX){
+         var wb=XLSX.utils.book_new();
+         var ws=XLSX.utils.aoa_to_sheet(rows);
+         XLSX.utils.book_append_sheet(wb,ws,"RRT Matrix");
+         XLSX.writeFile(wb,"RRT_Matrix_"+new Date().toISOString().slice(0,10)+".xlsx");
+       } else {
+         /* CSV fallback */
+         var csv=rows.map(function(r){
+           return r.map(function(c){
+             var s=String(c||"");
+             return s.indexOf(",")>=0||s.indexOf('"')>=0?'"'+s.replace(/"/g,'""')+'"':s;
+           }).join(",");
+         }).join("\r\n");
+         var blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+         var url=URL.createObjectURL(blob);
+         var a=document.createElement("a");
+         a.href=url;
+         a.download="RRT_Matrix_"+new Date().toISOString().slice(0,10)+".csv";
+         document.body.appendChild(a);
+         a.click();
+         document.body.removeChild(a);
+         URL.revokeObjectURL(url);
+       }
+     };
+
+     /* =========================================================
+        STYLES
+     ========================================================= */
+     function getStyles(){
+       return "<style>"+
+       "#hqp-rrt-approved-webpart{font-family:'Segoe UI', Arial, sans-serif;color:#1d3557;}"+
+       "#hqp-rrt-approved-webpart a:focus-visible,#hqp-rrt-approved-webpart button:focus-visible,#hqp-rrt-approved-webpart input:focus-visible,#hqp-rrt-approved-webpart select:focus-visible,#hqp-rrt-approved-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}"+
+       "#hqp-rrt-approved-webpart .lib-title{font-size:14px;font-weight:700;border-left:4px solid #4ea8de;padding-left:10px;margin-bottom:14px;color:#1d3557;}"+
+       "#hqp-rrt-approved-webpart .lib-card{background:#fff;padding:20px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 4px 14px rgba(0,0,0,.07);}"+
+       "#hqp-rrt-approved-webpart .lib-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;}"+
+       "#hqp-rrt-approved-webpart .lib-filter-group{display:flex;flex-direction:column;gap:3px;}"+
+       "#hqp-rrt-approved-webpart .lib-filter-label{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.4px;}"+
+       "#hqp-rrt-approved-webpart .lib-filter,#hqp-rrt-approved-webpart .lib-search{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;font-size:12px;min-width:120px;}"+
+       "#hqp-rrt-approved-webpart .lib-count{font-size:12px;color:#64748b;margin-bottom:10px;}"+
+       "#hqp-rrt-approved-webpart .lib-table-wrap{overflow:auto;max-height:480px;border:1px solid #e5e7eb;border-radius:6px;}"+
+       "#hqp-rrt-approved-webpart .lib-table{width:100%;border-collapse:collapse;font-size:12px;}"+
+       "#hqp-rrt-approved-webpart .lib-table thead tr th{position:sticky;top:0;z-index:2;background:#f8fafc;color:#334155;font-weight:700;font-size:11px;text-transform:uppercase;padding:9px 10px;border-bottom:2px solid #e5e7eb;white-space:nowrap;}"+
+       "#hqp-rrt-approved-webpart .lib-table td{padding:9px 10px;border-bottom:1px solid #f1f5f9;vertical-align:middle;}"+
+       "#hqp-rrt-approved-webpart .lib-table tbody tr:hover{background:#f8fafc;}"+
+       "#hqp-rrt-approved-webpart .type-badge,#hqp-rrt-approved-webpart .dir-badge,#hqp-rrt-approved-webpart .sec-badge{border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;display:inline-block;white-space:nowrap;}"+
+       "#hqp-rrt-approved-webpart .t-routine{background:#dbeafe;color:#1e40af;}"+
+       "#hqp-rrt-approved-webpart .t-event-driven-asap{background:#fee2e2;color:#991b1b;}"+
+       "#hqp-rrt-approved-webpart .t-daily{background:#dcfce7;color:#166534;}"+
+       "#hqp-rrt-approved-webpart .t-weekly{background:#ede9fe;color:#6d28d9;}"+
+       "#hqp-rrt-approved-webpart .t-on-order{background:#fef3c7;color:#92400e;}"+
+       "#hqp-rrt-approved-webpart .dir-in{background:#e0f2fe;color:#0369a1;}"+
+       "#hqp-rrt-approved-webpart .dir-out{background:#fce7f3;color:#9d174d;}"+
+       "#hqp-rrt-approved-webpart .s-unc{background:#dcfce7;color:#166534;}"+
+       "#hqp-rrt-approved-webpart .s-res{background:#fef3c7;color:#92400e;}"+
+       "#hqp-rrt-approved-webpart .s-con{background:#ede9fe;color:#6d28d9;}"+
+       "#hqp-rrt-approved-webpart .s-sec{background:#fee2e2;color:#991b1b;}"+
+       "#hqp-rrt-approved-webpart .link{color:#2d78b7;cursor:pointer;font-weight:600;text-decoration:none;font-size:12px;}"+
+       "#hqp-rrt-approved-webpart .btn-matrix{border:0;background:#0f766e;color:#fff;border-radius:7px;padding:8px 13px;font-weight:700;cursor:pointer;font-size:12px;}"+
+       "#hqp-rrt-approved-webpart .btn-matrix:hover{background:#0d5e57;}"+
+       "#hqp-rrt-approved-webpart .btn-excel{border:0;background:#166534;color:#fff;border-radius:7px;padding:8px 13px;font-weight:700;cursor:pointer;font-size:12px;}"+
+       "#hqp-rrt-approved-webpart .btn-excel:hover{background:#14532d;}"+
+       /* Detail modal */
+       "#lib-detail-modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:99999;padding:24px 16px;overflow-y:auto;}"+
+       "#lib-detail-modal .lib-mbox{background:#fff;width:min(1100px,96vw);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);}"+
+       "#lib-detail-modal .lib-mhead{background:#1d3557;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-radius:8px 8px 0 0;}"+
+       "#lib-detail-modal .lib-mtitle{font-size:17px;font-weight:700;}"+
+       "#lib-detail-modal .lib-mclose{border:0;background:#2d4b73;color:#fff;border-radius:6px;padding:6px 11px;cursor:pointer;font-weight:700;}"+
+       "#lib-detail-modal .lib-mbody{padding:18px;}"+
+       /* Matrix modal */
+       "#lib-matrix-modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:99999;padding:20px 10px;overflow-y:auto;}"+
+       "#lib-matrix-modal .lib-mbox-wide{background:#fff;width:min(1500px,99vw);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);}"+
+       "#lib-matrix-modal .lib-mhead-teal{background:#0f766e;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-radius:8px 8px 0 0;}"+
+       "#lib-matrix-modal .lib-mclose-teal{border:0;background:#0d5e57;color:#fff;border-radius:6px;padding:6px 11px;cursor:pointer;font-weight:700;}"+
+       /* Shared modal inner */
+       ".ibox-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-bottom:14px;}"+
+       ".ibox{background:#f8fafc;border:1px solid #e5e7eb;border-radius:7px;padding:9px;}"+
+       ".ibox-t{font-size:10px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:3px;}"+
+       ".ibox-v{font-size:13px;font-weight:700;color:#111827;}"+
+       ".dr-pills-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;}"+
+       ".dr-pills-title{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;margin-bottom:6px;border-left:3px solid #4ea8de;padding-left:7px;}"+
+       ".pills{display:flex;flex-wrap:wrap;gap:5px;}"+
+       ".pill-d{background:#dcfce7;color:#166534;border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;}"+
+       ".pill-r{background:#dbeafe;color:#1e40af;border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;}"+
+       ".detail-section{margin-top:14px;}"+
+       ".detail-section-title{font-size:13px;font-weight:700;border-left:4px solid #4ea8de;padding-left:8px;margin-bottom:8px;color:#1d3557;}"+
+       ".link{color:#2d78b7;cursor:pointer;font-weight:600;text-decoration:none;font-size:13px;}"+
+       /* Print A3 */
+       "@media print{"+
+       "@page{size:A3 landscape;margin:10mm;}"+
+       "#hqp-rrt-approved-webpart,#lib-detail-modal,"+
+       "#lib-matrix-modal .lib-mhead-teal,"+
+       "#lib-matrix-modal .lib-mclose-teal{display:none!important;}"+
+       "#lib-matrix-modal{position:static!important;background:none!important;padding:0!important;display:block!important;}"+
+       "#lib-matrix-modal .lib-mbox-wide{box-shadow:none!important;border-radius:0!important;width:100%!important;}"+
+       "#lib-matrix-modal .lib-mbody{padding:4mm!important;}"+
+       "#matrix-tbl thead{display:table-header-group;}"+
+       "#matrix-tbl{font-size:8pt!important;}"+
+       "}"+
+       "</style>";
+     }
+
+     function buildDetailModal(){
+       return "<div id='lib-detail-modal'><div class='lib-mbox'><div class='lib-mhead'><div id='lib-modal-title' class='lib-mtitle'></div><button type='button' class='lib-mclose' onclick='libDetailClose()'>&#x2715; Close</button></div><div id='lib-detail-body' class='lib-mbody'></div></div></div>";
+     }
+
+     function buildMatrixModal(){
+       return "<div id='lib-matrix-modal'><div class='lib-mbox-wide'><div class='lib-mhead-teal'><div class='lib-mtitle' style='color:#fff;'>&#128202; R&amp;R STANDARDIZATION MATRIX</div><button type='button' class='lib-mclose-teal' onclick='libMatrixClose()'>&#x2715; Close</button></div><div id='lib-matrix-body' class='lib-mbody'></div></div></div>";
+     }
+
+     /* =========================================================
+        BOOT
+     ========================================================= */
+     function init(){
+       container.innerHTML="<div style='font-family:Segoe UI, Arial, sans-serif;padding:14px;color:#64748b;'>&#9203; Loading template repository...</div>";
+       load().then(render).catch(function(err){
+         container.innerHTML="<div style='font-family:Segoe UI, Arial, sans-serif;color:#b91c1c;background:#fff1f2;border:1px solid #fecaca;padding:14px;border-radius:8px;'><b>&#9888; Repository failed.</b><br><pre style='font-size:11px;white-space:pre-wrap;'>"+esc(String(err))+"</pre></div>";
+       });
+     }
+     init();
+
+     })();
+     </script>

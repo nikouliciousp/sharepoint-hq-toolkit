@@ -1,0 +1,1700 @@
+<div id="hqp-ikm-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-ikm-webpart");
+  if (!container) return;
+
+
+  /* ── notify(text, type) ──────────────────────────────────────────────────
+     The page's own message box, used instead of the browser's alert(). Built
+     from DOM nodes with inline styles so it needs no stylesheet of its own and
+     cannot collide with the host page. Closes on OK or Escape.
+     type: "info" (default) | "success" | "warn" | "error"                     */
+  function notify(text, type) {
+    var kind   = type || "info";
+    var colour = { info: "#1d3557", success: "#166534", warn: "#b45309", error: "#b91c1c" };
+    var title  = { info: "Notice", success: "Done",
+                   warn: "Check this first", error: "Something went wrong" };
+    var c = colour[kind] || colour.info;
+
+    var existing = document.getElementById("hqp-notify-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var ov = document.createElement("div");
+    ov.id = "hqp-notify-overlay";
+    ov.setAttribute("role", "alertdialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;" +
+      "align-items:center;justify-content:center;z-index:99999;padding:20px;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#fff;width:min(560px,96vw);border-radius:8px;overflow:hidden;" +
+      "box-shadow:0 24px 64px rgba(0,0,0,.3);font-family:'Segoe UI', Arial, sans-serif;";
+
+    var head = document.createElement("div");
+    head.textContent = title[kind] || title.info;
+    head.style.cssText = "background:" + c + ";color:#fff;padding:13px 17px;font-size:15px;font-weight:700;";
+
+    var body = document.createElement("div");
+    body.textContent = String(text);
+    body.style.cssText =
+      "padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;padding:0 20px 18px;";
+
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.style.cssText =
+      "border:0;background:" + c + ";color:#fff;border-radius:7px;padding:8px 18px;" +
+      "cursor:pointer;font-size:13px;font-weight:600;";
+    ok.onfocus = function () { ok.style.outline = "2px solid #4ea8de"; ok.style.outlineOffset = "2px"; };
+    ok.onblur  = function () { ok.style.outline = "none"; };
+
+    function closeNotify() {
+      document.removeEventListener("keydown", onNotifyKey);
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function onNotifyKey(e) { if (e.key === "Escape" || e.keyCode === 27) closeNotify(); }
+    ok.onclick = closeNotify;
+    document.addEventListener("keydown", onNotifyKey);
+
+    actions.appendChild(ok);
+    box.appendChild(head); box.appendChild(body); box.appendChild(actions);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+  var LIST_TITLE      = "Personnel Registry";
+  var EXERCISE_PREFIX = "EXERCISE MISSION-NET";
+  var EMAIL_DOMAIN    = "example-net.local";
+
+  var ranks = [
+    { code: "OR-5", label: "Sergeant", order: 50 },
+    { code: "OR-6", label: "Staff Sergeant", order: 60 },
+    { code: "OR-7", label: "Warrant Officer", order: 70 },
+    { code: "OR-8", label: "Master Warrant Officer", order: 80 },
+    { code: "OR-9", label: "Chief Warrant Officer", order: 90 },
+    { code: "OF-1", label: "Lieutenant", order: 100 },
+    { code: "OF-2", label: "Captain", order: 200 },
+    { code: "OF-3", label: "Major", order: 300 },
+    { code: "OF-4", label: "Lieutenant Colonel", order: 400 },
+    { code: "OF-5", label: "Colonel", order: 500 },
+    { code: "OF-6", label: "Brigadier General", order: 600 },
+    { code: "OF-7", label: "Major General", order: 700 },
+    { code: "OF-8", label: "Lieutenant General", order: 800 }
+  ];
+
+  var divisions = [
+    "Command Group",
+    "Operations Division",
+    "Planning Division",
+    "Communication Division",
+    "Support Division",
+    "Rear Support Division",
+    "Central STAFF",
+    "EXCON",
+    "Response Cell"
+  ];
+
+  var branches = [
+    /*{ value: "C.STAFF", label: "C. STAFF", abbr: "C. STAFF" },
+    { value: "G1", label: "G1 Personnel", abbr: "G1" },
+    { value: "G2", label: "G2 Intelligence", abbr: "G2" },
+    { value: "G3", label: "G3 Operations", abbr: "G3" },
+    { value: "G4", label: "G4 Logistics", abbr: "G4" },
+    { value: "G5", label: "G5 Plans", abbr: "G5" },
+    { value: "G6", label: "G6 CIS", abbr: "G6" },
+    { value: "G7", label: "G7 Training", abbr: "G7" },
+    { value: "G8", label: "G8 Finance", abbr: "G8" },
+    { value: "G9", label: "G9 CIMIC", abbr: "G9" },
+    { value: "IKM", label: "Information and Knowledge Management", abbr: "IKM" },
+    { value: "PAO", label: "Public Affairs Office", abbr: "PAO" },
+    { value: "LEGAL", label: "Legal Office", abbr: "LEGAL" },
+    { value: "MED", label: "Medical", abbr: "MED" }*/
+
+    { value: "G1", label: "G1", abbr: "G1" },
+    { value: "G2", label: "G2", abbr: "G2" },
+    { value: "G3", label: "G3", abbr: "G3" },
+    { value: "G3 AIR", label: "G3 AIR", abbr: "G3AIR" },
+    { value: "G4", label: "G4", abbr: "G4" },
+    { value: "G5", label: "G5", abbr: "G5" },
+    { value: "G6", label: "G6", abbr: "G6" },
+    { value: "G7", label: "G7", abbr: "G7" },
+    { value: "G8", label: "G8", abbr: "G8" },
+    { value: "G9", label: "G9", abbr: "G9" },
+    { value: "F&T", label: "F&T", abbr: "F&T" },
+    { value: "GMED", label: "GMED", abbr: "GMED" },
+    { value: "GENG", label: "GENG", abbr: "GENG" },
+    { value: "HQ SPT", label: "HQ SPT", abbr: "HQ SPT" },
+    { value: "AOCC", label: "AOCC", abbr: "AOCC" },
+    { value: "MOCC", label: "MOCC", abbr: "MOCC" },
+    { value: "LEGAD", label: "LEGAD", abbr: "LEGAD" },
+    { value: "POLAD", label: "POLAD", abbr: "POLAD" },
+    { value: "INFLUENCE", label: "INFLUENCE", abbr: "INFLUENCE" },
+    { value: "PAO", label: "PAO", abbr: "PAO" },
+    { value: "C.STAFF", label: "C.STAFF", abbr: "C.STAFF" },
+    { value: "TOC", label: "TOC", abbr: "TOC" },
+    { value: "EMBC", label: "EMBC", abbr: "EMBC" },
+    { value: "JAGIC", label: "JAGIC", abbr: "JAGIC" },
+    { value: "CECC", label: "CECC", abbr: "CECC" },
+    { value: "INTEL-FC", label: "INTEL-FC", abbr: "INTEL-FC" },
+    { value: "LOGOPSEN", label: "LOGOPSEN", abbr: "LOGOPSEN" },
+    { value: "OFC-COM", label: "OFC COM", abbr: "OFC-COM" },
+    { value: "OFC-DCOM", label: "OFC DCOM", abbr: "OFC-DCOM" },
+    { value: "OFC-COS", label: "OFC COS", abbr: "OFC-COS" },
+    { value: "OFC-DCOS-COMM", label: "OFC DCOS COMM", abbr: "OFC-DCOS-COMM" },
+    { value: "OFC-DCOS-OPS", label: "OFC DCOS OPS", abbr: "OFC-DCOS-OPS" },
+    { value: "OFC-DCOS-PLANS", label: "OFC DCOS PLANS", abbr: "OFC-DCOS-PLANS" },
+    { value: "OFC-DCOS-SPT", label: "OFC DCOS SPT", abbr: "OFC-DCOS-SPT" },
+  ];
+
+  var tents = [
+     "Main-1","Main-2","Main-3","Main-4","Main-6","Excon","Alt-Rear CP"
+  ];
+
+  var realTents = [
+  "Tent-1",
+  "Tent-2",
+  "Tent-3",
+  "Tent-4",
+  "Tent-5",
+  "Tent-6",
+  "Tent-7",
+  "Tent-8"
+];
+
+  var extraDuties = [
+    "IKM SO",
+    "COI Manager",
+    "TASO",
+    "BDCO",
+    "BSO",
+    "OPT B"
+  ];
+
+  var securityGroups = [
+    "M001\\sg m001 sp j1 admin","M001\\sg m001 sp j1 members","M001\\sg m001 sp j2 admin","M001\\sg m001 sp j2 members","M001\\sg m001 sp j3 admin","M001\\sg m001 sp j3 members","M001\\sg m001 sp j35 admin","M001\\sg m001 sp j35 members","M001\\sg m001 sp j3-air admin","M001\\sg m001 sp j3-air members","M001\\sg m001 sp j4 admin","M001\\sg m001 sp j4 members","M001\\sg m001 sp j5 admin","M001\\sg m001 sp j5 members","M001\\sg m001 sp j6 admin","M001\\sg m001 sp j6 members","M001\\sg m001 sp j8 admin","M001\\sg m001 sp j8 members","M001\\sg m001 sp j9 admin","M001\\sg m001 sp j9 members","M001\\sg m001 sp jeng admin","M001\\sg m001 sp jeng members","M001\\sg m001 sp jfires admin","M001\\sg m001 sp jfires members","M001\\sg m001 sp jhq spt admin","M001\\sg m001 sp jhq spt members","M001\\sg m001 sp jmed admin","M001\\sg m001 sp jmed members","M001\\sg m001 sp jagic admin","M001\\sg m001 sp jagic members","M001\\sg m001 sp legad admin","M001\\sg m001 sp legad members","M001\\sg m001 sp logopscen admin","M001\\sg m001 sp logopscen members","M001\\sg m001 sp mocc admin","M001\\sg m001 sp mocc members","M001\\sg m001 sp pao admin","M001\\sg m001 sp pao members","M001\\sg m001 sp polad admin","M001\\sg m001 sp polad members","M001\\sg m001 sp stratcom admin","M001\\sg m001 sp stratcom members","M001\\sg m001 sp ei admin","M001\\sg m001 sp ei members","M001\\sg m001 sp aocc admin","M001\\sg m001 sp aocc members","M001\\sg m001 sp cecc admin","M001\\sg m001 sp cecc members","M001\\sg m001 sp embc admin","M001\\sg m001 sp embc members","M001\\sg m001 sp excon admin","M001\\sg m001 sp excon members","M001\\sg m001 sp intel admin","M001\\sg m001 sp intel members",/*"M001\\sg m001 sp ali admin","M001\\sg m001 sp ali members",*/"M001\\sg m001 sp toc admin","M001\\sg m001 sp toc members","M001\\sg m001 sp dos admin","M001\\sg m001 sp dos members","M001\\sg m001 sp com ofc admin","M001\\sg m001 sp com ofc members","M001\\sg m001 sp cos ofc admin","M001\\sg m001 sp cos ofc members","M001\\sg m001 sp dcom ofc admin","M001\\sg m001 sp dcom ofc members","M001\\sg m001 sp comm div admin","M001\\sg m001 sp comm div members","M001\\sg m001 sp ops div admin","M001\\sg m001 sp ops div members","M001\\sg m001 sp plans div admin","M001\\sg m001 sp plans div members","M001\\sg m001 sp spt div admin","M001\\sg m001 sp spt div members"
+
+  ];
+
+  var distributionLists = [
+    "EXERCISE MISSION-NET HQ DIST LIST G1","EXERCISE MISSION-NET HQ DIST LIST G2","EXERCISE MISSION-NET HQ DIST LIST G3","EXERCISE MISSION-NET HQ DIST LIST G3 AIR","EXERCISE MISSION-NET HQ DIST LIST G35","EXERCISE MISSION-NET HQ DIST LIST G4","EXERCISE MISSION-NET HQ DIST LIST G5","EXERCISE MISSION-NET HQ DIST LIST G6","EXERCISE MISSION-NET HQ DIST LIST G8","EXERCISE MISSION-NET HQ DIST LIST G9","EXERCISE MISSION-NET HQ DIST LIST GENG","EXERCISE MISSION-NET HQ DIST LIST GMED","EXERCISE MISSION-NET HQ DIST LIST HQ SPT","EXERCISE MISSION-NET HQ DIST LIST INFLUENCE","EXERCISE MISSION-NET HQ DIST LIST LEGAD OFC","EXERCISE MISSION-NET HQ DIST LIST LO's","EXERCISE MISSION-NET HQ DIST LIST MOCC","EXERCISE MISSION-NET HQ DIST LIST PAO","EXERCISE MISSION-NET HQ DIST LIST POLAD","EXERCISE MISSION-NET HQ DIST LIST STRATCOM","EXERCISE MISSION-NET HQ DIST LIST TARGETING ELEMENT","EXERCISE MISSION-NET HQ DIST LIST ACOS DCOS","EXERCISE MISSION-NET HQ DIST LIST AOCC","EXERCISE MISSION-NET HQ DIST LIST AOCC ME","EXERCISE MISSION-NET HQ DIST LIST COMMAND GROUP USERS","EXERCISE MISSION-NET HQ DIST LIST CSTAFF",/*"EXERCISE MISSION-NET HQ DIST LIST EVAL TEAM",*/"EXERCISE MISSION-NET HQ DIST LIST EXCON","EXERCISE MISSION-NET HQ DIST LIST CECC","EXERCISE MISSION-NET HQ DIST LIST TOC","EXERCISE MISSION-NET HQ DIST LIST ALL ALLIED USERS","EXERCISE MISSION-NET HQ DIST LIST ALL BDCOs","EXERCISE MISSION-NET HQ DIST LIST ALL COI MANAGERS","EXERCISE MISSION-NET HQ DIST LIST ALL GRC USERS","EXERCISE MISSION-NET HQ DIST LIST ALL IKM SOs","EXERCISE MISSION-NET HQ DIST LIST ALL TASOs","EXERCISE MISSION-NET HQ DIST LIST ALL TRG AUDIENCE","EXERCISE MISSION-NET HQ DIST LIST ALL USERS","EXERCISE MISSION-NET HQ DIST LIST ALL BSOs","EXERCISE MISSION-NET HQ DIST LIST ALL REAR","EXERCISE MISSION-NET HQ DIST LIST ALL FMB"
+  ];
+
+  var functionalMailboxes = [
+    "EXERCISE MISSION-NET HQ MAILBOX G1","EXERCISE MISSION-NET HQ MAILBOX G2","EXERCISE MISSION-NET HQ MAILBOX G3","EXERCISE MISSION-NET HQ MAILBOX G3 AIR","EXERCISE MISSION-NET HQ MAILBOX G35","EXERCISE MISSION-NET HQ MAILBOX G4","EXERCISE MISSION-NET HQ MAILBOX G5","EXERCISE MISSION-NET HQ MAILBOX G6","EXERCISE MISSION-NET HQ MAILBOX G7","EXERCISE MISSION-NET HQ MAILBOX G8","EXERCISE MISSION-NET HQ MAILBOX G9","EXERCISE MISSION-NET HQ MAILBOX GENG","EXERCISE MISSION-NET HQ MAILBOX GMED","EXERCISE MISSION-NET HQ MAILBOX HQ SPT","EXERCISE MISSION-NET HQ MAILBOX INFLUENCE","EXERCISE MISSION-NET HQ MAILBOX LEGAD","EXERCISE MISSION-NET HQ MAILBOX MOCC","EXERCISE MISSION-NET HQ MAILBOX PAO","EXERCISE MISSION-NET HQ MAILBOX POLAD","EXERCISE MISSION-NET HQ MAILBOX STRATCOM","EXERCISE MISSION-NET HQ MAILBOX FIRES AND TARGETING","EXERCISE MISSION-NET HQ MAILBOX CIS","EXERCISE MISSION-NET HQ MAILBOX AOCC","EXERCISE MISSION-NET HQ MAILBOX AOCC ME","EXERCISE MISSION-NET HQ MAILBOX CSTAFF IKM","EXERCISE MISSION-NET HQ MAILBOX CSTAFF PROTOCOL","EXERCISE MISSION-NET HQ MAILBOX CSTAFF REGISTRY","EXERCISE MISSION-NET HQ MAILBOX CSTAFF WORKFLOW","EXERCISE MISSION-NET HQ MAILBOX DCOSs","EXERCISE MISSION-NET HQ MAILBOX DCOS COMM OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS OPS OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS PLANS OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS RSPT OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS SPT OFC","EXERCISE MISSION-NET HQ MAILBOX DCOM OFC","EXERCISE MISSION-NET HQ MAILBOX COS","EXERCISE MISSION-NET HQ MAILBOX COS OFC","EXERCISE MISSION-NET HQ MAILBOX COM","EXERCISE MISSION-NET HQ MAILBOX COM OFC","EXERCISE MISSION-NET HQ MAILBOX CECC","EXERCISE MISSION-NET HQ MAILBOX EMBC","EXERCISE MISSION-NET HQ MAILBOX JAGIC","EXERCISE MISSION-NET HQ MAILBOX LOGOPSCEN","EXERCISE MISSION-NET HQ MAILBOX TOC",/*"EXERCISE MISSION-NET HQ MAILBOX AC",*/"EXERCISE MISSION-NET HQ MAILBOX IFC",/*"EXERCISE MISSION-NET HQ MAILBOX CONTROL CENTERS DIRECTORS"*/
+  ];
+
+  var listItemType = "";
+  var allItems = [];
+  var expandedId = null;
+
+  function getWebUrl() {
+    return window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl
+      ? _spPageContextInfo.webAbsoluteUrl
+      : location.origin;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function getSharePointError(xhr) {
+    try {
+      var json = JSON.parse(xhr.responseText);
+      if (json && json.error && json.error.message && json.error.message.value) {
+        return json.error.message.value;
+      }
+    } catch (e) {}
+    return "HTTP " + xhr.status + " - " + xhr.statusText;
+  }
+
+  function norm(v) {
+    return String(v || "").trim().replace(/\s+/g, " ");
+  }
+
+  function cap(v) {
+    var s = norm(v).toLowerCase();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+  }
+
+  function upper(v) {
+    return norm(v).toUpperCase();
+  }
+
+  function slugify(v) {
+    return String(v || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toLowerCase();
+  }
+
+  function getBranchAbbr(val) {
+    var found = branches.filter(function (b) { return b.value === val; })[0];
+    return found ? found.abbr : val;
+  }
+
+  function buildEmail(firstName, lastName) {
+    var f = slugify(firstName);
+    var l = slugify(lastName);
+    if (!f || !l) return "";
+    return f.charAt(0) + "." + l + "@" + EMAIL_DOMAIN;
+  }
+
+  function buildTitle(d) {
+    return [
+      cap(d.firstName),
+      cap(d.middleName),
+      upper(d.lastName),
+      upper(d.secondLastName)
+    ].filter(Boolean).join(" ");
+  }
+
+  function buildDisplayName(d) {
+    var branchAbbr = getBranchAbbr(d.branch);
+
+    var mainName = [
+      cap(d.firstName),
+      upper(d.lastName)
+    ].filter(Boolean).join(" ");
+
+    var display = [
+         EXERCISE_PREFIX,
+         branchAbbr,
+        upper(d.primaryDutyShort),
+        mainName,
+        "-",
+        d.rankCode || ""
+  ].filter(Boolean).join(" ");
+
+    return display.trim();
+  }
+
+  function splitMulti(v) {
+    return String(v || "")
+      .split(";")
+      .map(function (x) { return x.trim(); })
+      .filter(Boolean);
+  }
+
+  function uniqueSorted(arr) {
+    var seen = {};
+    arr.forEach(function (v) {
+      if (v) seen[v] = true;
+    });
+    return Object.keys(seen).sort(function (a, b) {
+      return a.localeCompare(b);
+    });
+  }
+
+  function statusBadge(status) {
+    var map = {
+      Pending: { bg: "#fef3c7", color: "#92400e" },
+      Approved: { bg: "#dcfce7", color: "#166534" },
+      Rejected: { bg: "#fee2e2", color: "#b91c1c" }
+    };
+
+    var s = map[status] || { bg: "#f1f5f9", color: "#334155" };
+
+    return '<span style="display:inline-block;padding:3px 10px;border-radius:20px;' +
+      'background:' + s.bg + ';color:' + s.color + ';font-weight:700;font-size:11px;">' +
+      escapeHtml(status || "Unknown") +
+      '</span>';
+  }
+
+  function getDigest() {
+    return new Promise(function (resolve, reject) {
+      var digest = document.getElementById("__REQUESTDIGEST");
+      if (digest && digest.value) {
+        resolve(digest.value);
+        return;
+      }
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", getWebUrl() + "/_api/contextinfo", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.GetContextWebInformation.FormDigestValue);
+          } catch (e) {
+            reject("Could not read request digest.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while requesting digest.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function getListItemType() {
+    return new Promise(function (resolve, reject) {
+      if (listItemType) {
+        resolve(listItemType);
+        return;
+      }
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", getWebUrl() + "/_api/web/lists/getbytitle('" +
+        encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')/ListItemEntityTypeFullName", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            listItemType = data.d.ListItemEntityTypeFullName;
+            resolve(listItemType);
+          } catch (e) {
+            reject("Could not read list item type.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while requesting list item type.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function getCurrentUser() {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", getWebUrl() + "/_api/web/currentuser", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve({
+              name: data.d.Title || "",
+              email: data.d.Email || "",
+              login: data.d.LoginName || ""
+            });
+          } catch (e) {
+            reject("Could not read current user.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while requesting user.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function loadItems(callback) {
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" +
+      encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+      "')/items?$select=Id,Title,FirstName,MiddleName,LastName,SecondLastName," +
+      "RankCode,RankOrder,Division,Branch,PrimaryDutyFull,PrimaryDutyShort," +
+      "ExtraDuties,SecurityGroups,DistributionLists,FunctionalMailboxes," +
+      "PhoneUnclassified,PhoneClassified,TentNumber,Tent,Remarks," +
+      "ExerciseEmail,AccountDisplayName,UniqueKey,ApprovalNotes,SubmissionStatus," +
+      "IsActive,ApprovedBy,ApprovedOn,SubmittedByEmail,Created" +
+      "&$top=5000";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allItems = data.d && data.d.results ? data.d.results : [];
+          populateFilters();
+          renderTable();
+          if (callback) callback();
+        } catch (e) {
+          showError("Failed to parse data.");
+        }
+      } else {
+        showError(getSharePointError(xhr));
+      }
+    };
+
+    xhr.onerror = function () {
+      showError("Network error while loading items.");
+    };
+
+    xhr.send();
+  }
+
+  function odataString(value) {
+    return String(value == null ? "" : value).replace(/'/g, "''");
+  }
+
+  /* ======================================================================
+     Duplicate guard, deletion and reset
+
+     The same person can reach this registry twice: they register themselves on the
+     submission page, or an IKM SO imports them here as an augmentee. Nothing stopped both,
+     and the result was one person with two rows — two phone numbers, two tent allocations,
+     and two entries in every distribution list, security group and mailbox built from this
+     registry.
+
+     UniqueKey already held the lowercased exercise e-mail, which both paths derive the same
+     way from first and last name. It was never read back. These functions read it.
+     ====================================================================== */
+  function findByUniqueKey(uniqueKey, excludeId) {
+    return new Promise(function (resolve, reject) {
+      if (!uniqueKey) { resolve(null); return; }
+      var url = getWebUrl() +
+        "/_api/web/lists/getbytitle('" + encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')" +
+        "/items?$select=Id,AccountDisplayName,Title,Branch,Division,SubmissionStatus,ExerciseEmail" +
+        "&$filter=UniqueKey eq '" + odataString(uniqueKey) + "'&$top=5";
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status < 200 || xhr.status >= 300) { reject("Could not check for an existing entry."); return; }
+        var rows;
+        try { rows = JSON.parse(xhr.responseText).d.results || []; }
+        catch (e) { reject("Could not read the duplicate check result."); return; }
+        var hit = null;
+        for (var i = 0; i < rows.length; i++) {
+          if (!excludeId || rows[i].Id !== excludeId) { hit = rows[i]; break; }
+        }
+        resolve(hit);
+      };
+      xhr.onerror = function () { reject("Network error during the duplicate check."); };
+      xhr.send();
+    });
+  }
+
+  function deleteItem(id) {
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() + "/_api/web/lists/getbytitle('" +
+                  encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')/items(" + id + ")";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "DELETE");
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) resolve();
+          else reject("Failed to delete the entry (HTTP " + xhr.status + ").");
+        };
+        xhr.onerror = function () { reject("Network error during delete."); };
+        xhr.send();
+      });
+    });
+  }
+
+  /* Same overlay language as the augmentee modal, so a duplicate reads as part of the
+     application rather than as a browser alert. */
+  function showDuplicateDialog(existing, attemptedName) {
+    var overlay = container.querySelector("#hqpi-dup-overlay");
+    if (!overlay) return;
+    var who = existing.AccountDisplayName || existing.Title || attemptedName || "this person";
+    var where = [existing.Division, existing.Branch].filter(Boolean).join(" / ");
+    container.querySelector("#hqpi-dup-body").innerHTML =
+        '<p class="hqpi-dup-lead"><strong>' + escapeHtml(who) + '</strong> is already in the registry.</p>'
+      + '<div class="hqpi-dup-facts">'
+      +   '<div><span>Exercise e-mail</span><b>' + escapeHtml(existing.ExerciseEmail || "—") + '</b></div>'
+      +   (where ? '<div><span>Posted to</span><b>' + escapeHtml(where) + '</b></div>' : '')
+      +   '<div><span>Status</span><b>' + escapeHtml(existing.SubmissionStatus || "unknown") + '</b></div>'
+      + '</div>'
+      + '<p class="hqpi-dup-note">Entries are matched on the exercise e-mail, built from the '
+      + 'first and last name. This is usually someone who already registered themselves — edit '
+      + 'their existing entry instead of importing a second one.</p>'
+      + '<p class="hqpi-dup-note">If this is genuinely a different person with the same name, '
+      + 'their exercise e-mail has to be made unique by hand.</p>';
+    overlay.classList.add("active");
+  }
+
+
+  /* ----------------------------------------------------------------------
+     Delete one person, or clear the registry
+
+     Deleting a person removes their row outright. There is no sequence number in this
+     registry — people are identified by their exercise e-mail — so nothing has to be
+     stepped back or renumbered afterwards.
+
+     What a deletion does affect is membership: a person's distribution lists, security
+     groups and functional mailboxes are columns on their own row, so they go with it. Any
+     list built by reading this registry simply stops including them.
+     ---------------------------------------------------------------------- */
+  function deletePerson(id) {
+    var person = null;
+    for (var i = 0; i < allItems.length; i++) { if (allItems[i].Id === id) { person = allItems[i]; break; } }
+    var who = person ? (person.AccountDisplayName || person.Title || ("entry " + id)) : ("entry " + id);
+    if (!window.confirm("DELETE " + who + " ?\n\n"
+        + "Their entry is removed from the registry, together with their distribution lists, "
+        + "security groups and functional mailboxes.\n\nThis cannot be undone.\n\n"
+        + "To refuse a submission instead and keep the record, use Reject."))
+      return;
+    deleteItem(id)
+      .then(function () { loadItems(); })
+      .catch(function (err) { notify("Delete failed: " + String(err), "error"); });
+  }
+
+  /* Clears the registry for a new exercise: every entry, whatever its status — not only
+     what the current filter shows. Two confirmations, the second one typed. */
+  function resetRegistry() {
+    var listUrl = getWebUrl() + "/_api/web/lists/getbytitle('" +
+                  encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')/items";
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", listUrl + "?$select=Id&$top=5000", true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+    xhr.onload = function () {
+      if (xhr.status < 200 || xhr.status >= 300) { notify("Could not read the registry.", "error"); return; }
+      var rows;
+      try { rows = JSON.parse(xhr.responseText).d.results || []; }
+      catch (e) { notify("Could not read the registry.", "error"); return; }
+      if (!rows.length) { notify("The registry is already empty.", "info"); return; }
+      if (!window.confirm("Delete ALL " + rows.length + " registry entries?\n\n"
+          + "This covers pending, approved and rejected entries — everyone, not only the "
+          + "people currently listed.\n\nUse this at the start of a new exercise.")) return;
+      if (window.prompt("This cannot be undone.\n\nType RESET to confirm:") !== "RESET") {
+        notify("Not reset.", "info"); return;
+      }
+      var resetBtn = container.querySelector("#hqpi-reset-btn");
+      if (resetBtn) { resetBtn.disabled = true; resetBtn.textContent = "Deleting..."; }
+      /* One at a time: a few hundred parallel DELETEs get throttled. */
+      rows.reduce(function (chain, r) {
+        return chain.then(function () { return deleteItem(r.Id); });
+      }, Promise.resolve())
+        .then(function () { notify("Deleted " + rows.length + " entries.", "success"); })
+        .catch(function (e) { notify("Reset failed — some entries may already be deleted. Reload and check.\n\n" + String(e), "error"); })
+        .then(function () {
+          if (resetBtn) { resetBtn.disabled = false; resetBtn.textContent = "Reset Registry"; }
+          loadItems();
+        });
+    };
+    xhr.onerror = function () { notify("Network error reading the registry.", "error"); };
+    xhr.send();
+  }
+
+  function postItem(payload) {
+    return new Promise(function (resolve, reject) {
+      getDigest()
+        .then(function (digest) {
+          return getListItemType()
+            .then(function (itemType) {
+              var url = getWebUrl() +
+                "/_api/web/lists/getbytitle('" +
+                encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+                "')/items";
+
+              payload.__metadata = { type: itemType };
+
+              var xhr = new XMLHttpRequest();
+              xhr.open("POST", url, true);
+              xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+              xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+              xhr.setRequestHeader("X-RequestDigest", digest);
+
+              xhr.onload = function () {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                  try {
+                    var data = JSON.parse(xhr.responseText);
+                    resolve(data.d);
+                  } catch (e) {
+                    reject("Could not parse response.");
+                  }
+                } else {
+                  reject(getSharePointError(xhr));
+                }
+              };
+
+              xhr.onerror = function () {
+                reject("Network error while posting item.");
+              };
+
+              xhr.send(JSON.stringify(payload));
+            });
+        })
+        .catch(reject);
+    });
+  }
+
+  function patchItem(id, payload) {
+  return new Promise(function (resolve, reject) {
+    getDigest()
+      .then(function (digest) {
+        return getListItemType().then(function (itemType) {
+
+          payload.__metadata = { type: itemType };
+
+          var url = getWebUrl() +
+            "/_api/web/lists/getbytitle('" +
+            encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+            "')/items(" + id + ")";
+
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", url, true);
+          xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+          xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+          xhr.setRequestHeader("X-RequestDigest", digest);
+          xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+          xhr.setRequestHeader("If-Match", "*");
+
+          xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(getSharePointError(xhr));
+            }
+          };
+
+          xhr.onerror = function () {
+            reject("Network error while patching item.");
+          };
+
+          xhr.send(JSON.stringify(payload));
+        });
+      })
+      .catch(reject);
+  });
+}
+
+  function renderShell() {
+    container.innerHTML =
+      '<style>' +
+      '#hqp-ikm-webpart,#hqp-ikm-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}' +
+      '#hqp-ikm-webpart{width:100%;}' +
+      '.hqpi-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}' +
+      '.hqpi-section-title{font-size:14px;font-weight:700;margin:0 0 15px;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}' +
+      '.hqpi-filters{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:18px;}' +
+      '.hqpi-field{display:flex;flex-direction:column;gap:6px;}' +
+      '.hqpi-label{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.4px;}' +
+      '.hqpi-input,.hqpi-select{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:9px 12px;font-size:14px;color:#1f2937;background:#fff;}' +
+      '.hqpi-input:focus,.hqpi-select:focus{outline:none;border-color:#4ea8de;box-shadow:0 0 0 3px rgba(78,168,222,.15);}' +
+      '.hqpi-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;}' +
+      '.hqpi-count{font-size:13px;color:#475569;font-weight:600;}' +
+      '.hqpi-btn{padding:8px 16px;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;transition:.2s;min-width:90px;}' +
+      '.hqpi-btn-primary{background:#1d3557;color:#fff;}' +
+      '.hqpi-btn-primary:hover{background:#274c77;}' +
+      '.hqpi-btn-secondary{background:#6c757d;color:#fff;}' +
+      '.hqpi-btn-secondary:hover{background:#5a6268;}' +
+      '.hqpi-btn:disabled{background:#64748b;cursor:not-allowed;}' +
+      '.hqpi-status-btn.delete{background:#fff;color:#8b1e1e;border:1px solid #f1b8b8;}' +
+      '.hqpi-status-btn.delete:hover{background:#fff6f6;border-color:#e59a9a;}' +
+      '.hqpi-dup{border-top:4px solid #b45309;max-width:560px;}' +
+      '.hqpi-dup-lead{font-size:14px;color:#1f2937;margin:0 0 14px;}' +
+      '.hqpi-dup-facts{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:12px 14px;margin-bottom:14px;}' +
+      '.hqpi-dup-facts div{display:flex;justify-content:space-between;gap:14px;font-size:13px;padding:3px 0;}' +
+      '.hqpi-dup-facts span{color:#475569;}' +
+      '.hqpi-dup-facts b{color:#1d3557;text-align:right;}' +
+      '.hqpi-dup-note{font-size:12.5px;color:#475569;line-height:1.55;margin:0 0 10px;}' +
+      '.hqpi-reset-btn{background:#fff;color:#8b1e1e;border:1px solid #f1b8b8;}' +
+      '.hqpi-reset-btn:hover{background:#fff6f6;}' +
+      '.hqpi-table-wrap{border:1px solid #d9e1ea;border-radius:6px;overflow-y:auto;max-height:600px;background:#fff;}' +
+      '.hqpi-table{width:100%;border-collapse:collapse;}' +
+      '.hqpi-table th,.hqpi-table td{padding:11px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e6edf3;font-size:13px;}' +
+      '.hqpi-table th{color:#6b7280;font-weight:700;background:#f8fafc;text-transform:uppercase;font-size:11px;letter-spacing:.4px;position:sticky;top:0;}' +
+      '.hqpi-table tr.expanded-row td{background:#eef4f9;}' +
+      '.hqpi-name-main{font-weight:700;color:#1f2937;margin-bottom:3px;}' +
+      '.hqpi-name-sub{color:#64748b;font-size:11px;}' +
+      '.hqpi-edit-panel{background:#f8fafc;border:1px solid #d9e1ea;border-radius:6px;padding:20px;margin-top:6px;}' +
+      '.hqpi-edit-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 18px;}' +
+      '.hqpi-edit-field{display:flex;flex-direction:column;gap:6px;}' +
+      '.hqpi-edit-field.full{grid-column:1/-1;}' +
+      '.hqpi-edit-label{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.3px;}' +
+      '.hqpi-edit-input,.hqpi-edit-select{width:100%;height:38px;border:1px solid #cbd5e1;border-radius:4px;padding:8px 10px;font-size:13px;color:#1f2937;background:#fff;}' +
+      '.hqpi-edit-textarea{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:8px 10px;font-size:13px;color:#1f2937;background:#fff;}' +
+      '.hqpi-edit-textarea{min-height:72px;resize:vertical;}' +
+      '.hqpi-edit-input:focus,.hqpi-edit-select:focus,.hqpi-edit-textarea:focus{outline:none;border-color:#4ea8de;}' +
+      '.hqpi-multibox{border:1px solid #d9e1ea;border-radius:4px;background:#fff;padding:10px;display:grid;grid-template-columns:repeat(2,1fr);gap:6px 12px;max-height:150px;overflow:auto;}' +
+      '.hqpi-check-item{display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;}' +
+      '.hqpi-status-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;}' +
+      '.hqpi-status-btn{padding:7px 16px;border:none;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.3px;transition:.2s;}' +
+      '.hqpi-status-btn.approve{background:#166534;color:#fff;}' +
+      '.hqpi-status-btn.reject{background:#b91c1c;color:#fff;}' +
+      '.hqpi-edit-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;flex-wrap:wrap;}' +
+      '.hqpi-save-msg{font-size:13px;margin-top:8px;}' +
+      '.hqpi-save-msg.error{color:#b91c1c;}' +
+      '.hqpi-save-msg.success{color:#166534;}' +
+      '.hqpi-empty{padding:18px;border-radius:6px;background:#f8fafc;border:1px solid #d9e1ea;color:#475569;font-size:14px;}' +
+      '.hqpi-error-box{padding:18px;border-radius:6px;background:#fff6f6;border:1px solid #f1b8b8;color:#8b1e1e;font-size:14px;}' +
+      '.hqpi-modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:1000;}' +
+      '.hqpi-modal-overlay.active{display:flex;}' +
+      '.hqpi-modal{background:#fff;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.3);max-width:700px;width:90%;max-height:90vh;overflow-y:auto;padding:25px;}' +
+      '.hqpi-modal-title{font-size:16px;font-weight:700;margin:0 0 20px;color:#1d3557;}' +
+      '.hqpi-modal-close{float:right;background:none;border:none;font-size:24px;cursor:pointer;color:#64748b;padding:0;width:30px;height:30px;line-height:1;}' +
+      '.hqpi-modal-close:hover{color:#1d3557;}' +
+      '.hqpi-modal-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 18px;}' +
+      '.hqpi-modal-field.full{grid-column:1/-1;}' +
+      '.hqpi-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap;}' +
+      '@media(max-width:1100px){.hqpi-filters{grid-template-columns:repeat(2,1fr);}.hqpi-edit-grid{grid-template-columns:repeat(2,1fr);}.hqpi-modal-grid{grid-template-columns:1fr;}}' +
+      '@media(max-width:680px){.hqpi-filters{grid-template-columns:1fr;}.hqpi-edit-grid{grid-template-columns:1fr;}.hqpi-multibox{grid-template-columns:1fr;}.hqpi-modal-grid{grid-template-columns:1fr;}}' +
+      /* Keyboard focus must stay visible — these forms are tabbed through. */
+      '#hqp-ikm-webpart a:focus-visible,#hqp-ikm-webpart button:focus-visible,#hqp-ikm-webpart input:focus-visible,' +
+      '#hqp-ikm-webpart select:focus-visible,#hqp-ikm-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}' +
+      '</style>' +
+
+      '<h3 class="hqpi-section-title">IKM SO — Personnel Approval Panel</h3>' +
+      '<div class="hqpi-card">' +
+        '<div class="hqpi-filters">' +
+          '<div class="hqpi-field"><label class="hqpi-label">Search Name</label>' +
+            '<input type="text" class="hqpi-input" id="hqpi-search" placeholder="Surname or first name...">' +
+          '</div>' +
+          '<div class="hqpi-field"><label class="hqpi-label">Division</label>' +
+            '<select class="hqpi-select" id="hqpi-filter-division"><option value="">All Divisions</option></select>' +
+          '</div>' +
+          '<div class="hqpi-field"><label class="hqpi-label">Branch</label>' +
+            '<select class="hqpi-select" id="hqpi-filter-branch"><option value="">All Branches</option></select>' +
+          '</div>' +
+          '<div class="hqpi-field"><label class="hqpi-label">Status</label>' +
+            '<select class="hqpi-select" id="hqpi-filter-status">' +
+              '<option value="">All</option>' +
+              '<option value="Pending">Pending</option>' +
+              '<option value="Approved">Approved</option>' +
+              '<option value="Rejected">Rejected</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="hqpi-toolbar">' +
+          '<div class="hqpi-count" id="hqpi-count">Loading...</div>' +
+          '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+            '<button class="hqpi-btn hqpi-btn-secondary" id="hqpi-import-btn">Import Augmentees</button>' +
+            '<button class="hqpi-btn hqpi-btn-secondary" id="hqpi-export-btn">Export Approved Accounts</button>' +
+            '<button class="hqpi-btn hqpi-reset-btn" id="hqpi-reset-btn" title="Delete every entry — use at the start of a new exercise">Reset Registry</button>' +
+            '<button class="hqpi-btn hqpi-btn-secondary" id="hqpi-refresh">Refresh</button>' +
+          '</div>' +
+        '</div>' +
+
+        '<div id="hqpi-content"><div class="hqpi-empty">Loading records...</div></div>' +
+      '</div>' +
+
+      '<div class="hqpi-modal-overlay" id="hqpi-dup-overlay" role="alertdialog" aria-modal="true" aria-labelledby="hqpi-dup-title">' +
+        '<div class="hqpi-modal hqpi-dup">' +
+          '<h4 class="hqpi-modal-title" id="hqpi-dup-title">Already in the registry</h4>' +
+          '<div id="hqpi-dup-body"></div>' +
+          '<div class="hqpi-modal-actions">' +
+            '<button type="button" class="hqpi-btn hqpi-btn-primary" id="hqpi-dup-close">Close</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="hqpi-modal-overlay" id="hqpi-modal-overlay">' +
+        '<div class="hqpi-modal" id="hqpi-modal">' +
+          '<button class="hqpi-modal-close" id="hqpi-modal-close">×</button>' +
+          '<h4 class="hqpi-modal-title">Import Augmentee</h4>' +
+          '<div id="hqpi-modal-content"></div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function populateFilters() {
+    var divSel = container.querySelector("#hqpi-filter-division");
+    var branchSel = container.querySelector("#hqpi-filter-branch");
+
+    var savedDiv = divSel ? divSel.value : "";
+    var savedBranch = branchSel ? branchSel.value : "";
+
+    var divs = uniqueSorted(allItems.map(function (i) { return i.Division || ""; }).filter(Boolean));
+    var brs = uniqueSorted(allItems.map(function (i) { return i.Branch || ""; }).filter(Boolean));
+
+    if (divSel) {
+      divSel.innerHTML = '<option value="">All Divisions</option>' +
+        divs.map(function (v) {
+          return '<option value="' + escapeHtml(v) + '"' + (v === savedDiv ? " selected" : "") + '>' +
+            escapeHtml(v) +
+            '</option>';
+        }).join("");
+    }
+
+    if (branchSel) {
+      branchSel.innerHTML = '<option value="">All Branches</option>' +
+        brs.map(function (v) {
+          return '<option value="' + escapeHtml(v) + '"' + (v === savedBranch ? " selected" : "") + '>' +
+            escapeHtml(v) +
+            '</option>';
+        }).join("");
+    }
+  }
+
+  function getFiltered() {
+    var search = (container.querySelector("#hqpi-search").value || "").trim().toLowerCase();
+    var div = container.querySelector("#hqpi-filter-division").value;
+    var branch = container.querySelector("#hqpi-filter-branch").value;
+    var status = container.querySelector("#hqpi-filter-status").value;
+
+    return allItems.filter(function (item) {
+      if (search) {
+        var fn = (item.FirstName || "").toLowerCase();
+        var ln = (item.LastName || "").toLowerCase();
+        var title = (item.Title || "").toLowerCase();
+        if (fn.indexOf(search) === -1 && ln.indexOf(search) === -1 && title.indexOf(search) === -1) return false;
+      }
+
+      if (div && item.Division !== div) return false;
+      if (branch && item.Branch !== branch) return false;
+      if (status && item.SubmissionStatus !== status) return false;
+
+      return true;
+    }).sort(function (a, b) {
+      var statusOrder = { Pending: 0, Rejected: 1, Approved: 2 };
+      var sa = statusOrder[a.SubmissionStatus] !== undefined ? statusOrder[a.SubmissionStatus] : 3;
+      var sb = statusOrder[b.SubmissionStatus] !== undefined ? statusOrder[b.SubmissionStatus] : 3;
+
+      if (sa !== sb) return sa - sb;
+
+      return (a.LastName || "").localeCompare(b.LastName || "");
+    });
+  }
+
+  function renderTable() {
+    var filtered = getFiltered();
+    var count = container.querySelector("#hqpi-count");
+    if (count) {
+      count.textContent = filtered.length + " record(s) found";
+    }
+
+    if (filtered.length === 0) {
+      var content = container.querySelector("#hqpi-content");
+      if (content) {
+        content.innerHTML = '<div class="hqpi-empty">No records match the filter criteria.</div>';
+      }
+      return;
+    }
+
+    var rows = filtered.map(function (item) {
+      var isExpanded = expandedId === item.Id;
+      var submittedOn = item.Created ? new Date(item.Created).toLocaleDateString() : "";
+
+      var mainRow =
+        '<tr class="' + (isExpanded ? "expanded-row" : "") + '" data-id="' + item.Id + '">' +
+          '<td>' +
+            '<div class="hqpi-name-main">' + escapeHtml((item.FirstName || "") + " " + (item.LastName || "")) + '</div>' +
+            '<div class="hqpi-name-sub">' + escapeHtml(item.SubmittedByEmail || "") + '</div>' +
+          '</td>' +
+          '<td>' + escapeHtml(item.RankCode || "") + '</td>' +
+          '<td>' + escapeHtml(item.Division || "") + '</td>' +
+          '<td>' + escapeHtml(item.Branch || "") + '</td>' +
+          '<td>' + escapeHtml(item.PrimaryDutyShort || "") + '</td>' +
+          '<td>' + statusBadge(item.SubmissionStatus || "Pending") + '</td>' +
+          '<td style="font-size:12px;color:#64748b;">' + escapeHtml(submittedOn) + '</td>' +
+          '<td><button class="hqpi-btn hqpi-btn-primary hqpi-toggle-btn" data-id="' + item.Id + '">' +
+            (isExpanded ? "Close" : "Edit") +
+          '</button></td>' +
+        '</tr>';
+
+      if (!isExpanded) return mainRow;
+
+      var d = {
+        firstName: item.FirstName || "",
+        middleName: item.MiddleName || "",
+        lastName: item.LastName || "",
+        secondLastName: item.SecondLastName || "",
+        rankCode: item.RankCode || "",
+        division: item.Division || "",
+        branch: item.Branch || "",
+        primaryDutyFull: item.PrimaryDutyFull || "",
+        primaryDutyShort: item.PrimaryDutyShort || "",
+        phoneUnclassified: item.PhoneUnclassified || "",
+        phoneClassified: item.PhoneClassified || "",
+        tentNumber: item.TentNumber || "",
+        tent: item.Tent || "",
+        remarks: item.Remarks || "",
+        approvalNotes: item.ApprovalNotes || "",
+        extraDuties: splitMulti(item.ExtraDuties),
+        securityGroups: splitMulti(item.SecurityGroups),
+        distributionLists: splitMulti(item.DistributionLists),
+        functionalMailboxes: splitMulti(item.FunctionalMailboxes)
+      };
+
+      function checkedGroup(arr, cls, checked) {
+        return arr.map(function (v) {
+          return '<label class="hqpi-check-item">' +
+            '<input type="checkbox" class="' + cls + '" value="' + escapeHtml(v) + '"' +
+            (checked.indexOf(v) > -1 ? " checked" : "") + '>' +
+            '<span>' + escapeHtml(v) + '</span>' +
+            '</label>';
+        }).join("");
+      }
+
+      function rankOptions(selected) {
+        return '<option value="">Select</option>' +
+          ranks.map(function (r) {
+            return '<option value="' + escapeHtml(r.code) + '"' +
+              (r.code === selected ? " selected" : "") + '>' +
+              escapeHtml(r.code + " - " + r.label) +
+              '</option>';
+          }).join("");
+      }
+
+      function simpleOptions(arr, placeholder, selected) {
+        return '<option value="">' + escapeHtml(placeholder) + '</option>' +
+          arr.map(function (v) {
+            return '<option value="' + escapeHtml(v) + '"' +
+              (v === selected ? " selected" : "") + '>' +
+              escapeHtml(v) +
+              '</option>';
+          }).join("");
+      }
+
+      function branchOptions(selected) {
+        return '<option value="">Select</option>' +
+          branches.map(function (b) {
+            return '<option value="' + escapeHtml(b.value) + '"' +
+              (b.value === selected ? " selected" : "") + '>' +
+              escapeHtml(b.label) +
+              '</option>';
+          }).join("");
+      }
+
+      var expandedRow =
+        '<tr data-expand-for="' + item.Id + '">' +
+          '<td colspan="8" style="padding:0 10px 14px;">' +
+            '<div class="hqpi-edit-panel" id="hqpi-panel-' + item.Id + '">' +
+              '<div class="hqpi-edit-grid">' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">First Name *</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-fn-' + item.Id + '" value="' + escapeHtml(d.firstName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Middle Name</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-mn-' + item.Id + '" value="' + escapeHtml(d.middleName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Last Name *</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-ln-' + item.Id + '" value="' + escapeHtml(d.lastName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Second Last Name</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-sln-' + item.Id + '" value="' + escapeHtml(d.secondLastName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Rank *</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-rank-' + item.Id + '">' + rankOptions(d.rankCode) + '</select>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Division *</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-div-' + item.Id + '">' + simpleOptions(divisions, "Select", d.division) + '</select>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Branch *</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-br-' + item.Id + '">' + branchOptions(d.branch) + '</select>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Area</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-tent-' + item.Id + '">' + simpleOptions(tents, "Select Area", d.tentNumber) + '</select>' +
+                  '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Tent</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-real-tent-' + item.Id + '">' + simpleOptions(realTents, "Select Tent", d.tent) + '</select>' +
+                  '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Primary Duty Full *</label>' +
+                  '<textarea class="hqpi-edit-textarea" id="hqpie-pdf-' + item.Id + '">' + escapeHtml(d.primaryDutyFull) + '</textarea>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Primary Duty Short *</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-pds-' + item.Id + '" value="' + escapeHtml(d.primaryDutyShort) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Phone Unclassified</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-pu-' + item.Id + '" value="' + escapeHtml(d.phoneUnclassified) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Phone Classified</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-pc-' + item.Id + '" value="' + escapeHtml(d.phoneClassified) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Remarks</label>' +
+                  '<textarea class="hqpi-edit-textarea" id="hqpie-rem-' + item.Id + '" style="min-height:60px;">' + escapeHtml(d.remarks) + '</textarea>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Extra Duties</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(extraDuties, "hqpie-ed-" + item.Id, d.extraDuties) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Security Groups</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(securityGroups, "hqpie-sg-" + item.Id, d.securityGroups) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Distribution Lists</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(distributionLists, "hqpie-dl-" + item.Id, d.distributionLists) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Functional Mailboxes</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(functionalMailboxes, "hqpie-fm-" + item.Id, d.functionalMailboxes) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">IKM SO Notes</label>' +
+                  '<textarea class="hqpi-edit-textarea" id="hqpie-notes-' + item.Id + '" style="min-height:60px;">' + escapeHtml(d.approvalNotes) + '</textarea>' +
+                '</div>' +
+
+              '</div>' +
+
+              '<div class="hqpi-status-row">' +
+                '<strong>Action:</strong>' +
+                '<button class="hqpi-status-btn approve" data-action="approve" data-id="' + item.Id + '">Approve</button>' +
+                '<button class="hqpi-status-btn reject" data-action="reject" data-id="' + item.Id + '">Reject</button>' +
+                '<button class="hqpi-status-btn delete" data-action="delete" data-id="' + item.Id + '">Delete</button>' +
+              '</div>' +
+
+              '<div class="hqpi-save-msg" id="hqpi-msg-' + item.Id + '"></div>' +
+
+              '<div class="hqpi-edit-actions">' +
+                '<button class="hqpi-btn hqpi-btn-secondary hqpi-toggle-btn" data-id="' + item.Id + '">Cancel</button>' +
+                '<button class="hqpi-btn hqpi-btn-primary hqpi-save-btn" data-id="' + item.Id + '">Save Changes</button>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+
+      return mainRow + expandedRow;
+    }).join("");
+
+    var content = container.querySelector("#hqpi-content");
+    if (content) {
+      content.innerHTML =
+        '<div class="hqpi-table-wrap">' +
+          '<table class="hqpi-table">' +
+            '<thead>' +
+              '<tr>' +
+                '<th>Person</th>' +
+                '<th>Rank</th>' +
+                '<th>Division</th>' +
+                '<th>Branch</th>' +
+                '<th>Duty</th>' +
+                '<th>Status</th>' +
+                '<th>Submitted</th>' +
+                '<th>Action</th>' +
+              '</tr>' +
+            '</thead>' +
+            '<tbody>' + rows + '</tbody>' +
+          '</table>' +
+        '</div>';
+    }
+
+    bindTableEvents();
+  }
+
+  function showError(msg) {
+    var content = container.querySelector("#hqpi-content");
+    if (content) {
+      content.innerHTML = '<div class="hqpi-error-box">' + escapeHtml(msg) + '</div>';
+    }
+  }
+
+  function bindTableEvents() {
+    container.querySelectorAll(".hqpi-toggle-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = parseInt(btn.getAttribute("data-id"), 10);
+        expandedId = expandedId === id ? null : id;
+        renderTable();
+      });
+    });
+
+    container.querySelectorAll(".hqpi-status-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = parseInt(btn.getAttribute("data-id"), 10);
+        var action = btn.getAttribute("data-action");
+        if (action === "delete") { deletePerson(id); return; }
+        saveItem(id, action);
+      });
+    });
+
+    container.querySelectorAll(".hqpi-save-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = parseInt(btn.getAttribute("data-id"), 10);
+        saveItem(id, "save");
+      });
+    });
+  }
+
+  function readPanel(id) {
+    function v(selector) {
+      var el = container.querySelector(selector);
+      return el ? el.value.trim() : "";
+    }
+
+    function checks(cls) {
+      var out = [];
+      container.querySelectorAll("." + cls + ":checked").forEach(function (el) {
+        out.push(el.value);
+      });
+      return out;
+    }
+
+    var rankCode = v("#hqpie-rank-" + id);
+    var rank = ranks.filter(function (r) { return r.code === rankCode; })[0];
+
+    return {
+      firstName: cap(v("#hqpie-fn-" + id)),
+      middleName: cap(v("#hqpie-mn-" + id)),
+      lastName: upper(v("#hqpie-ln-" + id)),
+      secondLastName: upper(v("#hqpie-sln-" + id)),
+      rankCode: rankCode,
+      rankOrder: rank ? rank.order : 0,
+      division: v("#hqpie-div-" + id),
+      branch: v("#hqpie-br-" + id),
+      primaryDutyFull: norm(v("#hqpie-pdf-" + id)),
+      primaryDutyShort: upper(v("#hqpie-pds-" + id)),
+      phoneUnclassified: norm(v("#hqpie-pu-" + id)),
+      phoneClassified: norm(v("#hqpie-pc-" + id)),
+      tentNumber: v("#hqpie-tent-" + id),
+      tent: v("#hqpie-real-tent-" + id),
+      remarks: norm(v("#hqpie-rem-" + id)),
+      approvalNotes: norm(v("#hqpie-notes-" + id)),
+      extraDuties: checks("hqpie-ed-" + id),
+      securityGroups: checks("hqpie-sg-" + id),
+      distributionLists: checks("hqpie-dl-" + id),
+      functionalMailboxes: checks("hqpie-fm-" + id)
+    };
+  }
+
+  function saveItem(id, action) {
+    var d = readPanel(id);
+    var msg = container.querySelector("#hqpi-msg-" + id);
+    var saveBtn = container.querySelector(".hqpi-save-btn[data-id='" + id + "']");
+
+    if (!d.firstName || !d.lastName || !d.rankCode || !d.division || !d.branch || !d.primaryDutyFull || !d.primaryDutyShort) {
+      if (msg) {
+        msg.textContent = "Please fill all required fields.";
+        msg.className = "hqpi-save-msg error";
+      }
+      return;
+    }
+
+    if (action === "reject" && !d.approvalNotes) {
+      if (msg) {
+        msg.textContent = "IKM SO notes are required when rejecting.";
+        msg.className = "hqpi-save-msg error";
+      }
+      return;
+    }
+
+    var exerciseEmail = buildEmail(d.firstName, d.lastName);
+    var displayName = buildDisplayName(d);
+    var title = buildTitle(d);
+
+    if (msg) {
+      msg.textContent = "";
+      msg.className = "hqpi-save-msg";
+    }
+
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+    }
+
+    getCurrentUser()
+      .then(function (user) {
+        var existing = allItems.filter(function (i) { return i.Id === id; })[0] || {};
+        var existingStatus = existing.SubmissionStatus || "Pending";
+
+        var finalStatus =
+          action === "approve" ? "Approved" :
+          action === "reject" ? "Rejected" :
+          existingStatus;
+
+        var payload = {
+          Title: title,
+          FirstName: d.firstName,
+          MiddleName: d.middleName,
+          LastName: d.lastName,
+          SecondLastName: d.secondLastName,
+          RankCode: d.rankCode,
+          RankOrder: d.rankOrder,
+          Division: d.division,
+          Branch: d.branch,
+          PrimaryDutyFull: d.primaryDutyFull,
+          PrimaryDutyShort: d.primaryDutyShort,
+          ExtraDuties: d.extraDuties.join("; "),
+          SecurityGroups: d.securityGroups.join("; "),
+          DistributionLists: d.distributionLists.join("; "),
+          FunctionalMailboxes: d.functionalMailboxes.join("; "),
+          PhoneUnclassified: d.phoneUnclassified,
+          PhoneClassified: d.phoneClassified,
+          TentNumber: d.tentNumber,
+          Tent: d.tent,
+          Remarks: d.remarks,
+          ExerciseEmail: exerciseEmail,
+          AccountDisplayName: displayName,
+          UniqueKey: exerciseEmail.toLowerCase(),
+          ApprovalNotes: d.approvalNotes,
+          SubmissionStatus: finalStatus,
+          IsActive: finalStatus === "Approved" ? "Active" : "Inactive",
+          ApprovedBy: finalStatus === "Approved" ? user.name : "",
+          ApprovedOn: finalStatus === "Approved" ? new Date().toISOString() : null
+        };
+
+        return patchItem(id, payload);
+      })
+      .then(function () {
+        expandedId = null;
+
+        var savedStatus = container.querySelector("#hqpi-filter-status").value;
+        var savedDiv = container.querySelector("#hqpi-filter-division").value;
+        var savedBranch = container.querySelector("#hqpi-filter-branch").value;
+        var savedSearch = container.querySelector("#hqpi-search").value;
+
+        loadItems(function () {
+          var statusEl = container.querySelector("#hqpi-filter-status");
+          var divEl = container.querySelector("#hqpi-filter-division");
+          var branchEl = container.querySelector("#hqpi-filter-branch");
+          var searchEl = container.querySelector("#hqpi-search");
+
+          if (statusEl) statusEl.value = savedStatus;
+          if (divEl) divEl.value = savedDiv;
+          if (branchEl) branchEl.value = savedBranch;
+          if (searchEl) searchEl.value = savedSearch;
+
+          renderTable();
+        });
+      })
+      .catch(function (err) {
+        if (msg) {
+          msg.textContent = "Error: " + String(err);
+          msg.className = "hqpi-save-msg error";
+        }
+
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Changes";
+        }
+      });
+  }
+
+  function readAugmenteeModal() {
+    function v(selector) {
+      var el = container.querySelector(selector);
+      return el ? el.value.trim() : "";
+    }
+
+    function checks(cls) {
+      var out = [];
+      container.querySelectorAll("." + cls + ":checked").forEach(function (el) {
+        out.push(el.value);
+      });
+      return out;
+    }
+
+    var rankCode = v("#hqpia-rank");
+    var rank = ranks.filter(function (r) { return r.code === rankCode; })[0];
+
+    return {
+      firstName: cap(v("#hqpia-fn")),
+      middleName: cap(v("#hqpia-mn")),
+      lastName: upper(v("#hqpia-ln")),
+      secondLastName: upper(v("#hqpia-sln")),
+      rankCode: rankCode,
+      rankOrder: rank ? rank.order : 0,
+      division: v("#hqpia-div"),
+      branch: v("#hqpia-br"),
+      primaryDutyFull: norm(v("#hqpia-pdf")),
+      primaryDutyShort: upper(v("#hqpia-pds")),
+      phoneUnclassified: norm(v("#hqpia-pu")),
+      phoneClassified: norm(v("#hqpia-pc")),
+      tentNumber: v("#hqpia-tent"),
+      tent: v("#hqpia-real-tent"),
+      remarks: norm(v("#hqpia-rem")),
+      extraDuties: checks("hqpia-ed"),
+      securityGroups: checks("hqpia-sg"),
+      distributionLists: checks("hqpia-dl"),
+      functionalMailboxes: checks("hqpia-fm")
+    };
+  }
+
+  function saveAugmentee() {
+    var d = readAugmenteeModal();
+
+    if (!d.firstName || !d.lastName || !d.rankCode || !d.division || !d.branch || !d.primaryDutyFull || !d.primaryDutyShort) {
+      notify("Please fill all required fields.", "warn");
+      return;
+    }
+
+    var exerciseEmail = buildEmail(d.firstName, d.lastName);
+    var displayName = buildDisplayName(d);
+    var title = buildTitle(d);
+
+    var payload = {
+      Title: title,
+      FirstName: d.firstName,
+      MiddleName: d.middleName,
+      LastName: d.lastName,
+      SecondLastName: d.secondLastName,
+      RankCode: d.rankCode,
+      RankOrder: d.rankOrder,
+      Division: d.division,
+      Branch: d.branch,
+      PrimaryDutyFull: d.primaryDutyFull,
+      PrimaryDutyShort: d.primaryDutyShort,
+      ExtraDuties: d.extraDuties.join("; "),
+      SecurityGroups: d.securityGroups.join("; "),
+      DistributionLists: d.distributionLists.join("; "),
+      FunctionalMailboxes: d.functionalMailboxes.join("; "),
+      PhoneUnclassified: d.phoneUnclassified,
+      PhoneClassified: d.phoneClassified,
+      TentNumber: d.tentNumber,
+      Tent: d.tent,
+      Remarks: d.remarks,
+      ExerciseEmail: exerciseEmail,
+      AccountDisplayName: displayName,
+      UniqueKey: exerciseEmail.toLowerCase(),
+      SubmissionStatus: "Approved",
+      IsActive: "Active",
+      ApprovedBy: "IKM Manager",
+      ApprovedOn: new Date().toISOString(),
+      SubmittedByEmail: exerciseEmail
+    };
+
+    var saveBtn = container.querySelector("#hqpia-save-btn");
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+    }
+
+    /* Check before writing: this person may already have registered themselves. */
+    findByUniqueKey(payload.UniqueKey, null)
+      .then(function (clash) {
+        if (clash) {
+          showDuplicateDialog(clash, payload.AccountDisplayName);
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "Save Augmentee"; }
+          return Promise.reject("__duplicate__");
+        }
+        return postItem(payload);
+      })
+      .then(function () {
+        closeModal();
+        loadItems();
+      })
+      .catch(function (err) {
+        /* The duplicate path already told the user, in the dialog. */
+        if (err === "__duplicate__") return;
+        notify("Error saving augmentee: " + String(err), "error");
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Augmentee";
+        }
+      });
+  }
+
+  function closeModal() {
+    var overlay = container.querySelector("#hqpi-modal-overlay");
+    if (overlay) {
+      overlay.classList.remove("active");
+    }
+  }
+
+  function openAugmenteeModal() {
+    var overlay = container.querySelector("#hqpi-modal-overlay");
+    // Don't open if already open
+    if (overlay && overlay.classList.contains("active")) {
+      return;
+    }
+
+    var modalContent = container.querySelector("#hqpi-modal-content");
+    if (!modalContent) return;
+
+    function checkedGroup(arr, cls) {
+      return arr.map(function (v) {
+        return '<label class="hqpi-check-item">' +
+          '<input type="checkbox" class="' + cls + '" value="' + escapeHtml(v) + '">' +
+          '<span>' + escapeHtml(v) + '</span>' +
+          '</label>';
+      }).join("");
+    }
+
+    function rankOptions() {
+      return '<option value="">Select Rank *</option>' +
+        ranks.map(function (r) {
+          return '<option value="' + escapeHtml(r.code) + '">' +
+            escapeHtml(r.code + " - " + r.label) +
+            '</option>';
+        }).join("");
+    }
+
+    function simpleOptions(arr, placeholder) {
+      return '<option value="">' + escapeHtml(placeholder) + '</option>' +
+        arr.map(function (v) {
+          return '<option value="' + escapeHtml(v) + '">' +
+            escapeHtml(v) +
+            '</option>';
+        }).join("");
+    }
+
+    function branchOptions() {
+      return '<option value="">Select Branch *</option>' +
+        branches.map(function (b) {
+          return '<option value="' + escapeHtml(b.value) + '">' +
+            escapeHtml(b.label) +
+            '</option>';
+        }).join("");
+    }
+
+    modalContent.innerHTML =
+      '<div class="hqpi-modal-grid">' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">First Name *</label>' +
+          '<input class="hqpi-edit-input" id="hqpia-fn" placeholder="First Name">' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Middle Name</label>' +
+          '<input class="hqpi-edit-input" id="hqpia-mn" placeholder="Middle Name">' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Last Name *</label>' +
+          '<input class="hqpi-edit-input" id="hqpia-ln" placeholder="Last Name">' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Second Last Name</label>' +
+          '<input class="hqpi-edit-input" id="hqpia-sln" placeholder="Second Last Name">' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Rank *</label>' +
+          '<select class="hqpi-edit-select" id="hqpia-rank">' + rankOptions() + '</select>' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Division *</label>' +
+          '<select class="hqpi-edit-select" id="hqpia-div">' + simpleOptions(divisions, "Select Division") + '</select>' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Branch *</label>' +
+          '<select class="hqpi-edit-select" id="hqpia-br">' + branchOptions() + '</select>' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Area</label>' +
+          '<select class="hqpi-edit-select" id="hqpia-tent">' + simpleOptions(tents, "Select Area") + '</select>' +
+          '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Tent</label>' +
+          '<select class="hqpi-edit-select" id="hqpia-real-tent">' + simpleOptions(realTents, "Select Tent") + '</select>' +
+          '</div>' +
+        '<div class="hqpi-edit-field full">' +
+          '<label class="hqpi-edit-label">Primary Duty Full *</label>' +
+          '<textarea class="hqpi-edit-textarea" id="hqpia-pdf" placeholder="Primary Duty Full Description"></textarea>' +
+        '</div>' +
+        '<div class="hqpi-edit-field full">' +
+          '<label class="hqpi-edit-label">Primary Duty Short *</label>' +
+          '<input class="hqpi-edit-input" id="hqpia-pds" placeholder="Primary Duty Short">' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Phone Unclassified</label>' +
+          '<input class="hqpi-edit-input" id="hqpia-pu" placeholder="Phone Unclassified">' +
+        '</div>' +
+        '<div class="hqpi-edit-field">' +
+          '<label class="hqpi-edit-label">Phone Classified</label>' +
+          '<input class="hqpi-edit-input" id="hqpia-pc" placeholder="Phone Classified">' +
+        '</div>' +
+        '<div class="hqpi-edit-field full">' +
+          '<label class="hqpi-edit-label">Remarks</label>' +
+          '<textarea class="hqpi-edit-textarea" id="hqpia-rem" placeholder="Remarks" style="min-height:60px;"></textarea>' +
+        '</div>' +
+        '<div class="hqpi-edit-field full">' +
+          '<label class="hqpi-edit-label">Extra Duties</label>' +
+          '<div class="hqpi-multibox">' + checkedGroup(extraDuties, "hqpia-ed") + '</div>' +
+        '</div>' +
+        '<div class="hqpi-edit-field full">' +
+          '<label class="hqpi-edit-label">Security Groups</label>' +
+          '<div class="hqpi-multibox">' + checkedGroup(securityGroups, "hqpia-sg") + '</div>' +
+        '</div>' +
+        '<div class="hqpi-edit-field full">' +
+          '<label class="hqpi-edit-label">Distribution Lists</label>' +
+          '<div class="hqpi-multibox">' + checkedGroup(distributionLists, "hqpia-dl") + '</div>' +
+        '</div>' +
+        '<div class="hqpi-edit-field full">' +
+          '<label class="hqpi-edit-label">Functional Mailboxes</label>' +
+          '<div class="hqpi-multibox">' + checkedGroup(functionalMailboxes, "hqpia-fm") + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="hqpi-modal-actions">' +
+        '<button class="hqpi-btn hqpi-btn-secondary" id="hqpia-cancel-btn">Cancel</button>' +
+        '<button class="hqpi-btn hqpi-btn-primary" id="hqpia-save-btn">Save Augmentee</button>' +
+      '</div>';
+
+    var overlay = container.querySelector("#hqpi-modal-overlay");
+    if (overlay) {
+      overlay.classList.add("active");
+      // Prevent event propagation from modal content
+      var modal = container.querySelector("#hqpi-modal");
+      if (modal) {
+        modal.addEventListener("click", function(e) {
+          e.stopPropagation();
+        });
+      }
+    }
+
+    var cancelBtn = container.querySelector("#hqpia-cancel-btn");
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", closeModal);
+    }
+
+    var saveBtn = container.querySelector("#hqpia-save-btn");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", saveAugmentee);
+    }
+  }
+
+  function exportApprovedAccounts() {
+    var approved = allItems.filter(function (item) {
+      return item.SubmissionStatus === "Approved";
+    });
+
+    if (approved.length === 0) {
+      notify("No approved accounts to export.", "warn");
+      return;
+    }
+
+    var csv = "Rank,First Name,Last Name,Primary Duty Short,Exercise Email,Display Name\n";
+
+    approved.forEach(function (item) {
+      var rank = item.RankCode || "";
+      var firstName = item.FirstName || "";
+      var lastName = item.LastName || "";
+      var duty = item.PrimaryDutyShort || "";
+      var email = item.ExerciseEmail || "";
+      var displayName = item.AccountDisplayName || "";
+
+      function csvEscape(value) {
+        var str = String(value);
+        if (/[",\n]/.test(str)) {
+          return '"' + str.replace(/"/g, '""') + '"';
+        }
+        return str;
+      }
+
+      csv += csvEscape(rank) + "," +
+             csvEscape(firstName) + "," +
+             csvEscape(lastName) + "," +
+             csvEscape(duty) + "," +
+             csvEscape(email) + "," +
+             csvEscape(displayName) + "\n";
+    });
+
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var link = document.createElement("a");
+    var url = URL.createObjectURL(blob);
+
+    link.setAttribute("href", url);
+    link.setAttribute("download", "approved_accounts_" + new Date().toISOString().split("T")[0] + ".csv");
+    link.style.visibility = "hidden";
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  function bindFilterEvents() {
+    [
+      "#hqpi-search",
+      "#hqpi-filter-division",
+      "#hqpi-filter-branch",
+      "#hqpi-filter-status"
+    ].forEach(function (selector) {
+      var el = container.querySelector(selector);
+      if (!el) return;
+
+      el.addEventListener("input", function () {
+        expandedId = null;
+        renderTable();
+      });
+
+      el.addEventListener("change", function () {
+        expandedId = null;
+        renderTable();
+      });
+    });
+
+    var importBtn = container.querySelector("#hqpi-import-btn");
+    if (importBtn) {
+      importBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      openAugmenteeModal();
+  });
+}
+
+    var resetBtn = container.querySelector("#hqpi-reset-btn");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", resetRegistry);
+    }
+
+    var dupClose = container.querySelector("#hqpi-dup-close");
+    var dupOverlay = container.querySelector("#hqpi-dup-overlay");
+    if (dupClose && dupOverlay) {
+      dupClose.addEventListener("click", function () { dupOverlay.classList.remove("active"); });
+      dupOverlay.addEventListener("click", function (e) { if (e.target === dupOverlay) dupOverlay.classList.remove("active"); });
+    }
+
+    var exportBtn = container.querySelector("#hqpi-export-btn");
+    if (exportBtn) {
+      exportBtn.addEventListener("click", exportApprovedAccounts);
+    }
+
+    var refreshBtn = container.querySelector("#hqpi-refresh");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", function () {
+        expandedId = null;
+        loadItems();
+      });
+    }
+
+    var closeBtn = container.querySelector("#hqpi-modal-close");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", closeModal);
+    }
+
+    var overlay = container.querySelector("#hqpi-modal-overlay");
+    if (overlay) {
+      overlay.addEventListener("click", function (e) {
+  if (e.target && e.target.id === "hqpi-modal-overlay") {
+    closeModal();
+          }
+       });
+    }
+  }
+
+  renderShell();
+  bindFilterEvents();
+  loadItems();
+})();
+</script>

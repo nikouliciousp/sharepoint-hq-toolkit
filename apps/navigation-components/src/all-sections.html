@@ -1,0 +1,85 @@
+<div id="hqp-section-index-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-section-index-webpart");
+  if (!container) return;
+
+  container.innerHTML = `
+    <style>
+      #hqp-section-index-webpart,
+      #hqp-section-index-webpart * {
+        box-sizing: border-box;
+        font-family:"Segoe UI", Arial, sans-serif;
+      }
+
+      #hqp-section-index-webpart {
+        width: 100%;
+      }
+
+      #hqp-section-index-webpart .hqp-section-title {
+        font-size: 14px;
+        font-weight: 700;
+        margin: 0 0 15px 0;
+        border-left: 4px solid #4ea8de;
+        padding-left: 10px;
+        color: #1d3557;
+        letter-spacing: 0.5px;
+      }
+
+      #hqp-section-index-webpart .hqp-card {
+        background: #fff;
+        padding: 25px;
+        border-radius: 8px;
+        border-top: 4px solid #1d3557;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+      }
+
+      #hqp-section-index-webpart .hqp-list-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px;
+      }
+
+      #hqp-section-index-webpart .hqp-list-card a {
+        background: #1d3557;
+        color: #fff;
+        padding: 10px;
+        text-align: center;
+        border-radius: 4px;
+        text-decoration: none;
+        font-size: 14px;
+        transition: 0.2s;
+        display: block;
+      }
+
+      #hqp-section-index-webpart .hqp-list-card a:hover {
+        background: #274c77;
+        transform: translateX(5px);
+      }
+
+      #hqp-section-index-webpart a:focus-visible,
+      #hqp-section-index-webpart button:focus-visible,
+      #hqp-section-index-webpart input:focus-visible,
+      #hqp-section-index-webpart select:focus-visible,
+      #hqp-section-index-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+    <div class="hqp-section">
+      <h3 class="hqp-section-title">ALL SECTIONS</h3>
+
+      <div class="hqp-card hqp-list-card">
+        <a href="/your-site/DOS/SitePages/Home.aspx" target="_blank">DOS</a>
+        <a href="/your-site/WM_COORD/SitePages/Home.aspx" target="_blank">WM & COORD</a>
+        <a href="/your-site/IKM/SitePages/Home.aspx" target="_blank">IKM</a>
+        <a href="/your-site/CENTRAL_REGISTRY/SitePages/Home.aspx" target="_blank">CENTRAL REGISTRY</a>
+        <a href="/your-site/PROTOCOL/SitePages/Home.aspx" target="_blank">PROTOCOL/VISIT</a>
+      </div>
+    </div>
+  `;
+})();
+</script>

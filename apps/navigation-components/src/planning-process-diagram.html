@@ -1,0 +1,141 @@
+<div id="hqp-exercise-planning-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-exercise-planning-webpart");
+  if (!container) return;
+
+  container.innerHTML = `
+    <style>
+      #hqp-exercise-planning-webpart,
+      #hqp-exercise-planning-webpart * {
+        box-sizing: border-box;
+        font-family:"Segoe UI", Arial, sans-serif;
+      }
+
+      #hqp-exercise-planning-webpart {
+        width: 100%;
+      }
+
+      #hqp-exercise-planning-webpart .hqp-section-title {
+        font-size: 14px;
+        font-weight: 700;
+        margin: 0 0 15px 0;
+        border-left: 4px solid #4ea8de;
+        padding-left: 10px;
+        color: #1d3557;
+        letter-spacing: 0.5px;
+      }
+
+      #hqp-exercise-planning-webpart .hqp-process-wrapper {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 18px;
+      }
+
+      #hqp-exercise-planning-webpart .hqp-stage {
+        background: #fff;
+        padding: 18px;
+        border-radius: 6px;
+        border-top: 4px solid;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.05);
+      }
+
+      #hqp-exercise-planning-webpart .hqp-stage-header {
+        font-weight: 700;
+        font-size: 13px;
+        color: #1f2933;
+      }
+
+      #hqp-exercise-planning-webpart .hqp-stage a {
+        color: #fff;
+        padding: 8px;
+        text-align: center;
+        border-radius: 4px;
+        text-decoration: none;
+        font-size: 12px;
+        transition: 0.2s;
+        display: block;
+      }
+
+      #hqp-exercise-planning-webpart .hqp-stage a:hover {
+        transform: translateX(4px);
+        filter: brightness(0.95);
+      }
+
+      #hqp-exercise-planning-webpart .hqp-stage-0 { border-color: #4ea8de; }
+      #hqp-exercise-planning-webpart .hqp-stage-1 { border-color: #6c757d; }
+      #hqp-exercise-planning-webpart .hqp-stage-2 { border-color: #2a9d8f; }
+      #hqp-exercise-planning-webpart .hqp-stage-3 { border-color: #b00020; }
+
+      #hqp-exercise-planning-webpart .hqp-stage-0 a { background: #4ea8de; }
+      #hqp-exercise-planning-webpart .hqp-stage-1 a { background: #6c757d; }
+      #hqp-exercise-planning-webpart .hqp-stage-2 a { background: #2a9d8f; }
+      #hqp-exercise-planning-webpart .hqp-stage-3 a { background: #b00020; }
+
+      @media (max-width: 1200px) {
+        #hqp-exercise-planning-webpart .hqp-process-wrapper {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      @media (max-width: 600px) {
+        #hqp-exercise-planning-webpart .hqp-process-wrapper {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      #hqp-exercise-planning-webpart a:focus-visible,
+      #hqp-exercise-planning-webpart button:focus-visible,
+      #hqp-exercise-planning-webpart input:focus-visible,
+      #hqp-exercise-planning-webpart select:focus-visible,
+      #hqp-exercise-planning-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+    <div class="hqp-section">
+      <h3 class="hqp-section-title">EXERCISE PLANNING PROCESS</h3>
+
+      <div class="hqp-process-wrapper">
+        <div class="hqp-stage hqp-stage-0">
+          <div class="hqp-stage-header">Stage 0</div>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%200/EIC">EIC</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%200/EXINT">EXINT</a>
+        </div>
+
+        <div class="hqp-stage hqp-stage-1">
+          <div class="hqp-stage-header">Stage 1</div>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%201/ESC">ESC</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%201/EXSPEC">EXSPEC</a>
+        </div>
+
+        <div class="hqp-stage hqp-stage-2">
+          <div class="hqp-stage-header">Stage 2</div>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%202/EGM%202.1">EGM 2.1</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%202/IPC">IPC</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%202/EGM%202.2">EGM 2.2</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%202/MPC">MPC</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%202/EGM%202.3">EGM 2.3</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%202/EXPLAN">EXPLAN</a>
+        </div>
+
+        <div class="hqp-stage hqp-stage-3">
+          <div class="hqp-stage-header">Stage 3</div>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%203/A-BLOCK">A-BLOCK</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%203/TCC">TCC</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%203/FCC">FCC</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%203/B-BLOCK">B-BLOCK</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%203/C-BLOCK">C-BLOCK</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%203/TTX%20I">TTX I</a>
+          <a href="/your-site/DCOS_PLANS/G7/EXERCISE%20PLANNING%20PROCESS/Stage%203/TTX%20II">TTX II</a>
+        </div>
+      </div>
+    </div>
+  `;
+})();
+</script>

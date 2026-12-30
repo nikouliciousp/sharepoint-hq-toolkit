@@ -1,0 +1,20 @@
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Incomplete downloads — these have carried live data before
+*.crdownload
+*.part
+*.tmp
+
+# Data exports and snapshots — these must never be committed
+*_ARCHIVE_*.json
+BR_*.js
+roster*.xlsx
+attendance*.xlsx

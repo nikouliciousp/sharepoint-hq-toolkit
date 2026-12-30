@@ -1,0 +1,1026 @@
+<!-- NATO Coordinate Converter + English Guide – SharePoint 2016 Script Editor -->
+
+<style>
+    /* ---------- BASIC LAYOUT (scoped to wrapper only) ---------- */
+    #hqp-coordinate-converter-webpart {
+      font-family:"Segoe UI", Arial, sans-serif;
+      max-width: 1200px;
+      margin: 10px auto 30px auto;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-card {
+      background: #111;
+      border: 1px solid #444;
+      border-radius: 10px;
+      padding: 18px 22px 22px 22px;
+      color: #f1f1f1;
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.4);
+      margin-bottom: 16px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #333;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-header-title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #9ee06f;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-header-badge {
+      font-size: 11px;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid #555;
+      color: #ddd;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-gap: 16px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-block {
+      border: 1px solid #303030;
+      border-radius: 8px;
+      padding: 12px 14px 14px 14px;
+      background: radial-gradient(circle at top left, #222 0, #111 55%);
+    }
+
+    #hqp-coordinate-converter-webpart .cc-block-title {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9ee06f;
+      margin-bottom: 8px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-row label {
+      font-size: 11px;
+      flex: 0 0 70px;
+      padding-top: 5px;
+      color: #ccc;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-row input {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 5px 7px;
+      border-radius: 4px;
+      border: 1px solid #555;
+      background: #050505;
+      color: #f4f4f4;
+      font-size: 12px;
+      font-family: Consolas, "Courier New", monospace;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-row input:focus {
+      outline: none;
+      border-color: #9ee06f;
+      box-shadow: 0 0 0 1px rgba(158, 224, 111, 0.4);
+    }
+
+    #hqp-coordinate-converter-webpart .cc-button-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-btn {
+      border-radius: 16px;
+      border: 1px solid #3c3c3c;
+      padding: 4px 10px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      background: linear-gradient(135deg, #204020, #101c10);
+      color: #d8ffd0;
+      white-space: nowrap;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-btn.secondary {
+      background: #141414;
+      color: #ddd;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    #hqp-coordinate-converter-webpart .cc-footer {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #999;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-badge-ok {
+      color: #8bd46a;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-error {
+      color: #ff8080;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-example {
+      font-size: 10px;
+      color: #777;
+      margin-top: 2px;
+      font-family: Consolas, "Courier New", monospace;
+    }
+
+    /* ---------- GUIDE CARD (INSTRUCTIONS) ---------- */
+    #hqp-coordinate-converter-webpart .cc-guide-card {
+      background: #080808;
+      border-radius: 10px;
+      border: 1px solid #313131;
+      padding: 16px 18px 18px 18px;
+      color: #e4e4e4;
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-title {
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #f0c674;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-pill {
+      font-size: 10px;
+      text-transform: uppercase;
+      border-radius: 999px;
+      border: 1px solid #555;
+      padding: 2px 8px;
+      color: #bbb;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-body {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-gap: 12px;
+      font-size: 11px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-section {
+      border-radius: 8px;
+      border: 1px solid #262626;
+      background: radial-gradient(circle at top left, #202020 0, #080808 55%);
+      padding: 8px 10px 9px 10px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #d8d8d8;
+      margin-bottom: 4px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-section p {
+      margin: 2px 0;
+      line-height: 1.4;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-section ul {
+      margin: 4px 0 0 18px;
+      padding: 0;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-section li {
+      margin-bottom: 2px;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-highlight {
+      color: #9ee06f;
+      font-family: Consolas, "Courier New", monospace;
+    }
+
+    #hqp-coordinate-converter-webpart .cc-guide-note {
+      margin-top: 8px;
+      font-size: 10px;
+      color: #888;
+    }
+
+    /* ---------- RESPONSIVE ---------- */
+
+    @media (max-width: 1024px) {
+      #hqp-coordinate-converter-webpart {
+        max-width: 100%;
+      }
+      #hqp-coordinate-converter-webpart .cc-grid {
+        grid-template-columns: 1fr;
+      }
+      #hqp-coordinate-converter-webpart .cc-card {
+        padding: 14px 12px 16px 12px;
+      }
+      #hqp-coordinate-converter-webpart .cc-header-title {
+        font-size: 16px;
+      }
+      #hqp-coordinate-converter-webpart .cc-guide-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (min-width: 1300px) {
+      #hqp-coordinate-converter-webpart .cc-card {
+        padding: 22px 26px 26px 26px;
+      }
+      #hqp-coordinate-converter-webpart .cc-header-title {
+        font-size: 20px;
+      }
+      #hqp-coordinate-converter-webpart .cc-header-badge {
+        font-size: 12px;
+      }
+      #hqp-coordinate-converter-webpart .cc-block-title {
+        font-size: 14px;
+      }
+      #hqp-coordinate-converter-webpart .cc-row label {
+        font-size: 12px;
+        flex-basis: 80px;
+      }
+      #hqp-coordinate-converter-webpart .cc-row input {
+        font-size: 13px;
+        padding: 6px 8px;
+      }
+      #hqp-coordinate-converter-webpart .cc-btn {
+        font-size: 12px;
+        padding: 5px 12px;
+      }
+      #hqp-coordinate-converter-webpart .cc-guide-body {
+        grid-gap: 14px;
+      }
+    }
+
+  /* Keyboard focus must be visible: these controls are operated by tab order as well
+     as by mouse, and the browser default outline is removed by the styles above. */
+  #hqp-coordinate-converter-webpart a:focus-visible,
+  #hqp-coordinate-converter-webpart button:focus-visible,
+  #hqp-coordinate-converter-webpart input:focus-visible,
+  #hqp-coordinate-converter-webpart select:focus-visible,
+  #hqp-coordinate-converter-webpart textarea:focus-visible {
+    outline: 2px solid #4ea8de;
+    outline-offset: 2px;
+  }
+  </style>
+
+  <div id="hqp-coordinate-converter-webpart">
+    <!-- ===== MAIN CONVERTER CARD ===== -->
+    <div class="cc-card">
+      <div class="cc-header">
+        <div class="cc-header-title">Coordinates Converter</div>
+        <div class="cc-header-badge">WGS-84 • MGRS • DMS • DEC</div>
+      </div>
+
+      <div class="cc-grid">
+        <!-- ===== Decimal Degrees ===== -->
+        <div class="cc-block">
+          <div class="cc-block-title">Geographical – Decimal Degrees</div>
+
+          <div class="cc-row">
+            <label for="dec-lat">Latitude</label>
+            <input id="dec-lat" type="text" value="46.577333" />
+          </div>
+          <div class="cc-row">
+            <label for="dec-lon">Longitude</label>
+            <input id="dec-lon" type="text" value="26.914008" />
+          </div>
+
+          <div class="cc-button-bar">
+            <button type="button" class="cc-btn secondary" id="dec-clear">
+              Clear
+            </button>
+            <button type="button" class="cc-btn" id="dec-convert">
+              Convert →
+            </button>
+          </div>
+          <div class="cc-example">Example: LAT 46.577333 / LON 26.914008</div>
+        </div>
+
+        <!-- ===== DMS ===== -->
+        <div class="cc-block">
+          <div class="cc-block-title">Geographical – DMS</div>
+
+          <div class="cc-row">
+            <label>Lat DMS</label>
+            <input
+              id="dms-lat-deg"
+              type="text"
+              value="46"
+              style="max-width: 55px"
+            />
+            <input
+              id="dms-lat-min"
+              type="text"
+              value="34"
+              style="max-width: 55px"
+            />
+            <input
+              id="dms-lat-sec"
+              type="text"
+              value="38"
+              style="max-width: 70px"
+            />
+            <input
+              id="dms-lat-hemi"
+              type="text"
+              value="N"
+              style="max-width: 45px"
+            />
+          </div>
+          <div class="cc-row">
+            <label>Lon DMS</label>
+            <input
+              id="dms-lon-deg"
+              type="text"
+              value="26"
+              style="max-width: 55px"
+            />
+            <input
+              id="dms-lon-min"
+              type="text"
+              value="54"
+              style="max-width: 55px"
+            />
+            <input
+              id="dms-lon-sec"
+              type="text"
+              value="50"
+              style="max-width: 70px"
+            />
+            <input
+              id="dms-lon-hemi"
+              type="text"
+              value="E"
+              style="max-width: 45px"
+            />
+          </div>
+
+          <div class="cc-button-bar">
+            <button type="button" class="cc-btn secondary" id="dms-clear">
+              Clear
+            </button>
+            <button type="button" class="cc-btn" id="dms-convert">
+              Convert →
+            </button>
+          </div>
+          <div class="cc-example">Example: LAT 46°34′38″ N / LON 26°54′50″ E</div>
+        </div>
+      </div>
+
+      <div style="height: 10px"></div>
+
+      <!-- ===== MGRS ===== -->
+      <div class="cc-block">
+        <div class="cc-block-title">Military Grid Reference System (MGRS)</div>
+
+        <div class="cc-row">
+          <label for="mgrs">MGRS</label>
+          <input id="mgrs" type="text" value="35TMM9341158200" />
+        </div>
+
+        <div class="cc-button-bar">
+          <button type="button" class="cc-btn secondary" id="mgrs-clear">
+            Clear
+          </button>
+          <button type="button" class="cc-btn" id="mgrs-convert">
+            Convert →
+          </button>
+        </div>
+        <div class="cc-example">Example: 35TMM9341158200</div>
+      </div>
+
+      <div id="cc-error" class="cc-error" style="display: none"></div>
+
+      <div class="cc-footer">
+        <span class="cc-badge-ok">Mode: WGS-84 global, 1 m MGRS accuracy</span>
+        <span>Unofficial tool – verify all operational data.</span>
+      </div>
+    </div>
+
+    <!-- ===== ENGLISH GUIDE / INSTRUCTIONS ===== -->
+    <div class="cc-guide-card">
+      <div class="cc-guide-header">
+        <div class="cc-guide-title">Coordinate Conversion – How It Works</div>
+        <div class="cc-guide-pill">Quick Reference</div>
+      </div>
+
+      <div class="cc-guide-body">
+        <!-- DEC <-> DMS -->
+        <div class="cc-guide-section">
+          <div class="cc-guide-section-title">1. Decimal ↔ DMS</div>
+          <p><span class="cc-guide-highlight">Decimal → DMS</span></p>
+          <ul>
+            <li>Degrees = integer part of the number.</li>
+            <li>Minutes = (decimal part) × 60.</li>
+            <li>Seconds = (decimal part of minutes) × 60.</li>
+            <li>Hemisphere: N/S for latitude, E/W for longitude.</li>
+          </ul>
+          <p><span class="cc-guide-highlight">DMS → Decimal</span></p>
+          <ul>
+            <li>
+              Use:<br />
+              <span class="cc-guide-highlight"
+                >Dec = Deg + Min/60 + Sec/3600</span
+              >
+            </li>
+            <li>N &amp; E = positive, S &amp; W = negative.</li>
+          </ul>
+        </div>
+
+        <!-- DEC <-> MGRS (logic) -->
+        <div class="cc-guide-section">
+          <div class="cc-guide-section-title">2. Decimal ↔ MGRS (logic)</div>
+          <p><span class="cc-guide-highlight">From Decimal to MGRS</span></p>
+          <ul>
+            <li>1️⃣ Convert Lat/Lon → UTM (zone, easting, northing).</li>
+            <li>2️⃣ Determine latitude band letter (e.g. T).</li>
+            <li>
+              3️⃣ Compute 100 km grid letters (e.g. MM) from UTM zone and
+              easting/northing.
+            </li>
+            <li>
+              4️⃣ Keep 5 digits for easting and 5 for northing for 1 m accuracy.
+            </li>
+          </ul>
+          <p><span class="cc-guide-highlight">From MGRS to Decimal</span></p>
+          <ul>
+            <li>
+              1️⃣ Read: zone, band, 2 grid letters, easting and northing digits.
+            </li>
+            <li>2️⃣ Rebuild full UTM easting/northing using 100 km offsets.</li>
+            <li>3️⃣ Convert UTM → Lat/Lon using the inverse TM formulas.</li>
+          </ul>
+        </div>
+
+        <!-- Tool usage -->
+        <div class="cc-guide-section">
+          <div class="cc-guide-section-title">3. Using this tool</div>
+          <p><b>What each panel does:</b></p>
+          <ul>
+            <li><b>Decimal panel:</b> enter Lat/Lon → get DMS &amp; MGRS.</li>
+            <li>
+              <b>DMS panel:</b> enter degrees, minutes, seconds → tool converts to
+              Decimal → then to MGRS.
+            </li>
+            <li>
+              <b>MGRS panel:</b> enter full MGRS (e.g. 35TMM9341158200) → tool
+              converts back to Decimal &amp; DMS.
+            </li>
+          </ul>
+          <p><b>Sanity check examples:</b></p>
+          <ul>
+            <li>
+              Latitude around 46° ⇒ band should be near
+              <span class="cc-guide-highlight">T</span>.
+            </li>
+            <li>
+              Longitude ~27°E ⇒ UTM zone
+              <span class="cc-guide-highlight">35</span>.
+            </li>
+            <li>
+              Changing the last digits of MGRS moves the point inside the same 100
+              km square.
+            </li>
+          </ul>
+          <p class="cc-guide-note">
+            This guide is simplified for training. For mission-critical work
+            always cross-check with an official geodetic tool (e.g. GEOTRANS) and
+            local SOPs.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="text/javascript">
+    (function () {
+      "use strict";
+
+      // ======== CONSTANTS (WGS-84 / UTM) ========
+      var a = 6378137.0;
+      var f = 1 / 298.257223563;
+      var e2 = f * (2 - f);
+      var k0 = 0.9996;
+      var ePrimeSq = e2 / (1 - e2);
+
+      // ---------- Helpers ----------
+      function normalizeNumber(value) {
+        if (!value) return NaN;
+        return parseFloat(String(value).replace(",", "."));
+      }
+
+      function showError(msg) {
+        var el = document.getElementById("cc-error");
+        el.style.display = msg ? "block" : "none";
+        el.textContent = msg || "";
+      }
+
+      function clampLat(lat) {
+        if (lat > 90) return 90;
+        if (lat < -90) return -90;
+        return lat;
+      }
+
+      function clampLon(lon) {
+        while (lon > 180) lon -= 360;
+        while (lon < -180) lon += 360;
+        return lon;
+      }
+
+      // ---------- Decimal <-> DMS ----------
+      function decimalToDms(lat, lon) {
+        lat = clampLat(lat);
+        lon = clampLon(lon);
+
+        var latHemi = lat >= 0 ? "N" : "S";
+        var lonHemi = lon >= 0 ? "E" : "W";
+
+        lat = Math.abs(lat);
+        lon = Math.abs(lon);
+
+        function toDms(val) {
+          var deg = Math.floor(val);
+          var minFloat = (val - deg) * 60;
+          var min = Math.floor(minFloat);
+          var sec = (minFloat - min) * 60;
+          return { deg: deg, min: min, sec: sec };
+        }
+
+        var latD = toDms(lat);
+        var lonD = toDms(lon);
+
+        return {
+          latDeg: latD.deg,
+          latMin: latD.min,
+          latSec: latD.sec,
+          latHemi: latHemi,
+          lonDeg: lonD.deg,
+          lonMin: lonD.min,
+          lonSec: lonD.sec,
+          lonHemi: lonHemi,
+        };
+      }
+
+      function dmsToDecimal(
+        latDeg,
+        latMin,
+        latSec,
+        latHemi,
+        lonDeg,
+        lonMin,
+        lonSec,
+        lonHemi
+      ) {
+        function dmsVal(deg, min, sec, hemi) {
+          if (isNaN(deg) || isNaN(min) || isNaN(sec)) return NaN;
+          var sign =
+            hemi === "S" || hemi === "s" || hemi === "W" || hemi === "w" ? -1 : 1;
+          var val = Math.abs(deg) + min / 60.0 + sec / 3600.0;
+          return sign * val;
+        }
+
+        var lat = dmsVal(latDeg, latMin, latSec, latHemi);
+        var lon = dmsVal(lonDeg, lonMin, lonSec, lonHemi);
+
+        if (isNaN(lat) || isNaN(lon)) return null;
+
+        return {
+          lat: clampLat(lat),
+          lon: clampLon(lon),
+        };
+      }
+
+      // ---------- LAT/LON <-> UTM ----------
+      function latLonToUtm(lat, lon, zoneOverride) {
+        lat = clampLat(lat);
+        lon = clampLon(lon);
+
+        var zoneNumber = zoneOverride;
+        if (!zoneNumber) {
+          zoneNumber = Math.floor((lon + 180) / 6) + 1;
+        }
+
+        var lon0 = (zoneNumber - 1) * 6 - 180 + 3;
+        var latRad = (lat * Math.PI) / 180.0;
+        var lonRad = (lon * Math.PI) / 180.0;
+        var lon0Rad = (lon0 * Math.PI) / 180.0;
+
+        var sinLat = Math.sin(latRad);
+        var cosLat = Math.cos(latRad);
+
+        var N = a / Math.sqrt(1 - e2 * sinLat * sinLat);
+        var T = Math.tan(latRad) * Math.tan(latRad);
+        var C = ePrimeSq * cosLat * cosLat;
+        var A = cosLat * (lonRad - lon0Rad);
+
+        var M =
+          a *
+          ((1 - e2 / 4 - (3 * e2 * e2) / 64 - (5 * e2 * e2 * e2) / 256) * latRad -
+            ((3 * e2) / 8 + (3 * e2 * e2) / 32 + (45 * e2 * e2 * e2) / 1024) *
+              Math.sin(2 * latRad) +
+            ((15 * e2 * e2) / 256 + (45 * e2 * e2 * e2) / 1024) *
+              Math.sin(4 * latRad) -
+            ((35 * e2 * e2 * e2) / 3072) * Math.sin(6 * latRad));
+
+        var easting =
+          k0 *
+            N *
+            (A +
+              ((1 - T + C) * Math.pow(A, 3)) / 6 +
+              ((5 - 18 * T + T * T + 72 * C - 58 * ePrimeSq) * Math.pow(A, 5)) /
+                120) +
+          500000.0;
+
+        var northing =
+          k0 *
+          (M +
+            N *
+              Math.tan(latRad) *
+              (Math.pow(A, 2) / 2 +
+                ((5 - T + 9 * C + 4 * C * C) * Math.pow(A, 4)) / 24 +
+                ((61 - 58 * T + T * T + 600 * C - 330 * ePrimeSq) *
+                  Math.pow(A, 6)) /
+                  720));
+
+        var hemisphere = "N";
+        if (lat < 0) {
+          northing += 10000000.0;
+          hemisphere = "S";
+        }
+
+        return {
+          zoneNumber: zoneNumber,
+          hemisphere: hemisphere,
+          easting: easting,
+          northing: northing,
+        };
+      }
+
+      function utmToLatLon(zoneNumber, hemisphere, easting, northing) {
+        var x = easting - 500000.0;
+        var y = northing;
+        if (hemisphere === "S") {
+          y -= 10000000.0;
+        }
+
+        var lon0 = (zoneNumber - 1) * 6 - 180 + 3;
+
+        var M = y / k0;
+        var mu =
+          M / (a * (1 - e2 / 4 - (3 * e2 * e2) / 64 - (5 * e2 * e2 * e2) / 256));
+
+        var e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+        var J1 = (3 * e1) / 2 - (27 * Math.pow(e1, 3)) / 32;
+        var J2 = (21 * e1 * e1) / 16 - (55 * Math.pow(e1, 4)) / 32;
+        var J3 = (151 * Math.pow(e1, 3)) / 96;
+        var J4 = (1097 * Math.pow(e1, 4)) / 512;
+
+        var fp =
+          mu +
+          J1 * Math.sin(2 * mu) +
+          J2 * Math.sin(4 * mu) +
+          J3 * Math.sin(6 * mu) +
+          J4 * Math.sin(8 * mu);
+
+        var sinfp = Math.sin(fp);
+        var cosfp = Math.cos(fp);
+
+        var C1 = ePrimeSq * cosfp * cosfp;
+        var T1 = Math.tan(fp) * Math.tan(fp);
+        var N1 = a / Math.sqrt(1 - e2 * sinfp * sinfp);
+        var R1 = (a * (1 - e2)) / Math.pow(1 - e2 * sinfp * sinfp, 1.5);
+        var D = x / (N1 * k0);
+
+        var lat =
+          fp -
+          ((N1 * Math.tan(fp)) / R1) *
+            (Math.pow(D, 2) / 2 -
+              ((5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ePrimeSq) *
+                Math.pow(D, 4)) /
+                24 +
+              ((61 +
+                90 * T1 +
+                298 * C1 +
+                45 * T1 * T1 -
+                252 * ePrimeSq -
+                3 * C1 * C1) *
+                Math.pow(D, 6)) /
+                720);
+
+        var lon =
+          (D -
+            ((1 + 2 * T1 + C1) * Math.pow(D, 3)) / 6 +
+            ((5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ePrimeSq + 24 * T1 * T1) *
+              Math.pow(D, 5)) /
+              120) /
+          cosfp;
+
+        lat = (lat * 180.0) / Math.PI;
+        lon = (lon * 180.0) / Math.PI + lon0;
+
+        return { lat: lat, lon: lon };
+      }
+
+      // ---------- LAT/LON <-> MGRS ----------
+      function latBandLetter(lat) {
+        var bands = "CDEFGHJKLMNPQRSTUVWX";
+        if (lat <= -80 || lat >= 84) return null;
+        var idx = Math.floor((lat + 80) / 8);
+        if (idx < 0) idx = 0;
+        if (idx >= bands.length) idx = bands.length - 1;
+        return bands.charAt(idx);
+      }
+
+      function latLonToMgrs(lat, lon, precision) {
+        precision = precision || 5;
+        var utm = latLonToUtm(lat, lon, null);
+        var zone = utm.zoneNumber;
+        var easting = utm.easting;
+        var northing = utm.northing;
+        var band = latBandLetter(lat);
+
+        var colSets = ["ABCDEFGH", "JKLMNPQR", "STUVWXYZ"];
+        var rowLetters = "ABCDEFGHJKLMNPQRSTUV";
+
+        var setIndex = (zone - 1) % 3;
+        var colSet = colSets[setIndex];
+
+        var e100k = Math.floor(easting / 100000);
+        var n100k = Math.floor(northing / 100000) % 20;
+
+        var colLetter = colSet.charAt((e100k - 1) % colSet.length);
+        var rowStart = zone % 2 === 1 ? 0 : 5;
+        var rowLetter = rowLetters.charAt((n100k + rowStart) % 20);
+
+        var remE = Math.round(easting - e100k * 100000);
+        var remN = Math.round(northing - Math.floor(northing / 100000) * 100000);
+
+        var scale = Math.pow(10, 5 - precision);
+        var eDigits = Math.floor(remE / scale);
+        var nDigits = Math.floor(remN / scale);
+
+        var eStr = String(eDigits).padStart(precision, "0");
+        var nStr = String(nDigits).padStart(precision, "0");
+
+        return zone.toString() + band + colLetter + rowLetter + eStr + nStr;
+      }
+
+      function mgrsToLatLon(mgrsStr) {
+        var s = mgrsStr.trim().toUpperCase();
+        if (!s) throw new Error("Empty MGRS string");
+
+        var i = 0;
+        while (i < s.length && s.charAt(i) >= "0" && s.charAt(i) <= "9") {
+          i++;
+        }
+        if (i === 0) throw new Error("Missing zone number in MGRS");
+        var zone = parseInt(s.substring(0, i), 10);
+        if (isNaN(zone) || zone < 1 || zone > 60)
+          throw new Error("Invalid zone in MGRS");
+
+        var band = s.charAt(i);
+        i++;
+        if (!band) throw new Error("Missing band letter in MGRS");
+
+        var col = s.charAt(i);
+        var row = s.charAt(i + 1);
+        i += 2;
+        if (!col || !row) throw new Error("Missing 100 km grid letters in MGRS");
+
+        var digits = s.substring(i);
+        if (digits.length === 0 || digits.length % 2 !== 0) {
+          throw new Error("Invalid numeric part in MGRS");
+        }
+
+        var prec = digits.length / 2;
+        var eDigits = parseInt(digits.substring(0, prec), 10);
+        var nDigits = parseInt(digits.substring(prec), 10);
+
+        if (isNaN(eDigits) || isNaN(nDigits)) {
+          throw new Error("Invalid numeric digits in MGRS");
+        }
+
+        var colSets = ["ABCDEFGH", "JKLMNPQR", "STUVWXYZ"];
+        var rowLetters = "ABCDEFGHJKLMNPQRSTUV";
+        var colSet = colSets[(zone - 1) % 3];
+
+        var e100kIndex = colSet.indexOf(col);
+        if (e100kIndex < 0)
+          throw new Error("Invalid 100 km easting letter in MGRS");
+
+        var rowStart = zone % 2 === 1 ? 0 : 5;
+        var rowIndex = rowLetters.indexOf(row);
+        if (rowIndex < 0)
+          throw new Error("Invalid 100 km northing letter in MGRS");
+
+        var n100kIndex = (rowIndex - rowStart + 20) % 20;
+
+        var easting = (e100kIndex + 1) * 100000;
+        var northing = n100kIndex * 100000;
+
+        var scale = Math.pow(10, 5 - prec);
+        easting += eDigits * scale;
+        northing += nDigits * scale;
+
+        var bands = "CDEFGHJKLMNPQRSTUVWX";
+        var bandIndex = bands.indexOf(band);
+        if (bandIndex < 0) throw new Error("Invalid band letter in MGRS");
+
+        var bandSouthLat = -80 + bandIndex * 8;
+        var lon0 = (zone - 1) * 6 - 180 + 3;
+
+        var utmSouth = latLonToUtm(bandSouthLat + 0.1, lon0, zone);
+        var minNorth = utmSouth.northing;
+
+        while (northing < minNorth) {
+          northing += 2000000;
+        }
+
+        var hemisphere = band >= "N" ? "N" : "S";
+        return utmToLatLon(zone, hemisphere, easting, northing);
+      }
+
+      // ---------- DOM bindings ----------
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      var decLatInput = $("dec-lat");
+      var decLonInput = $("dec-lon");
+
+      var dmsLatDeg = $("dms-lat-deg");
+      var dmsLatMin = $("dms-lat-min");
+      var dmsLatSec = $("dms-lat-sec");
+      var dmsLatHemi = $("dms-lat-hemi");
+
+      var dmsLonDeg = $("dms-lon-deg");
+      var dmsLonMin = $("dms-lon-min");
+      var dmsLonSec = $("dms-lon-sec");
+      var dmsLonHemi = $("dms-lon-hemi");
+
+      var mgrsInput = $("mgrs");
+
+      // --- From Decimal ---
+      $("dec-convert").addEventListener("click", function () {
+        showError("");
+        var lat = normalizeNumber(decLatInput.value);
+        var lon = normalizeNumber(decLonInput.value);
+
+        if (isNaN(lat) || isNaN(lon)) {
+          showError("Invalid decimal latitude/longitude.");
+          return;
+        }
+
+        var dms = decimalToDms(lat, lon);
+        dmsLatDeg.value = dms.latDeg.toFixed(0);
+        dmsLatMin.value = dms.latMin.toFixed(0);
+        dmsLatSec.value = dms.latSec.toFixed(2);
+        dmsLatHemi.value = dms.latHemi;
+
+        dmsLonDeg.value = dms.lonDeg.toFixed(0);
+        dmsLonMin.value = dms.lonMin.toFixed(0);
+        dmsLonSec.value = dms.lonSec.toFixed(2);
+        dmsLonHemi.value = dms.lonHemi;
+
+        try {
+          var mgrsVal = latLonToMgrs(lat, lon, 5);
+          mgrsInput.value = mgrsVal;
+        } catch (e) {
+          showError("MGRS conversion error: " + e.message);
+        }
+      });
+
+      $("dec-clear").addEventListener("click", function () {
+        decLatInput.value = "";
+        decLonInput.value = "";
+      });
+
+      // --- From DMS ---
+      $("dms-convert").addEventListener("click", function () {
+        showError("");
+
+        var latDeg = normalizeNumber(dmsLatDeg.value);
+        var latMin = normalizeNumber(dmsLatMin.value);
+        var latSec = normalizeNumber(dmsLatSec.value);
+        var latHemi = dmsLatHemi.value || "N";
+
+        var lonDeg = normalizeNumber(dmsLonDeg.value);
+        var lonMin = normalizeNumber(dmsLonMin.value);
+        var lonSec = normalizeNumber(dmsLonSec.value);
+        var lonHemi = dmsLonHemi.value || "E";
+
+        var dec = dmsToDecimal(
+          latDeg,
+          latMin,
+          latSec,
+          latHemi,
+          lonDeg,
+          lonMin,
+          lonSec,
+          lonHemi
+        );
+
+        if (!dec) {
+          showError(
+            "Invalid DMS values. Check degrees/minutes/seconds and N/S/E/W."
+          );
+          return;
+        }
+
+        decLatInput.value = dec.lat.toFixed(6);
+        decLonInput.value = dec.lon.toFixed(6);
+
+        try {
+          var mgrsVal = latLonToMgrs(dec.lat, dec.lon, 5);
+          mgrsInput.value = mgrsVal;
+        } catch (e) {
+          showError("MGRS conversion error: " + e.message);
+        }
+      });
+
+      $("dms-clear").addEventListener("click", function () {
+        dmsLatDeg.value = "";
+        dmsLatMin.value = "";
+        dmsLatSec.value = "";
+        dmsLatHemi.value = "";
+        dmsLonDeg.value = "";
+        dmsLonMin.value = "";
+        dmsLonSec.value = "";
+        dmsLonHemi.value = "";
+      });
+
+      // --- From MGRS ---
+      $("mgrs-convert").addEventListener("click", function () {
+        showError("");
+        var mgrsStr = mgrsInput.value;
+
+        if (!mgrsStr || !mgrsStr.trim()) {
+          showError("Enter a valid MGRS string (e.g. 35TMM9341158200).");
+          return;
+        }
+
+        try {
+          var dec = mgrsToLatLon(mgrsStr);
+          decLatInput.value = dec.lat.toFixed(6);
+          decLonInput.value = dec.lon.toFixed(6);
+
+          var dms = decimalToDms(dec.lat, dec.lon);
+          dmsLatDeg.value = dms.latDeg.toFixed(0);
+          dmsLatMin.value = dms.latMin.toFixed(0);
+          dmsLatSec.value = dms.latSec.toFixed(2);
+          dmsLatHemi.value = dms.latHemi;
+
+          dmsLonDeg.value = dms.lonDeg.toFixed(0);
+          dmsLonMin.value = dms.lonMin.toFixed(0);
+          dmsLonSec.value = dms.lonSec.toFixed(2);
+          dmsLonHemi.value = dms.lonHemi;
+        } catch (e) {
+          showError("MGRS parse error: " + e.message);
+        }
+      });
+
+      $("mgrs-clear").addEventListener("click", function () {
+        mgrsInput.value = "";
+      });
+    })();
+  </script>

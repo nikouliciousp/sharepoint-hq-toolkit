@@ -1,0 +1,974 @@
+<div id="hqp-submit-webpart-legacy"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-submit-webpart-legacy");
+  if (!container) return;
+
+  var LIST_TITLE      = "Personnel Registry";
+  var EXERCISE_PREFIX = "EXERCISE MISSION-NET";
+  var EMAIL_DOMAIN    = "example-net.local";
+
+  var ranks = [
+    { code: "OR-5", label: "Sergeant", order: 50 },
+    { code: "OR-6", label: "Staff Sergeant", order: 60 },
+    { code: "OR-7", label: "Warrant Officer", order: 70 },
+    { code: "OR-8", label: "Master Warrant Officer", order: 80 },
+    { code: "OR-9", label: "Chief Warrant Officer", order: 90 },
+    { code: "OF-1", label: "Lieutenant", order: 100 },
+    { code: "OF-2", label: "Captain", order: 200 },
+    { code: "OF-3", label: "Major", order: 300 },
+    { code: "OF-4", label: "Lieutenant Colonel", order: 400 },
+    { code: "OF-5", label: "Colonel", order: 500 },
+    { code: "OF-6", label: "Brigadier General", order: 600 },
+    { code: "OF-7", label: "Major General", order: 700 }
+  ];
+
+  var divisions = [
+    "Command Group",
+    "Operations Division",
+    "Planning Division",
+    "Communication Division",
+    "Support Division",
+    "Rear Support Division",
+    "Central STAFF",
+    "EXCON",
+    "Response Cell"
+  ];
+
+  var branches = [
+    /*{ value: "C.STAFF", label: "C. STAFF", abbr: "C. STAFF" },
+    { value: "G1", label: "G1 Personnel", abbr: "G1" },
+    { value: "G2", label: "G2 Intelligence", abbr: "G2" },
+    { value: "G3", label: "G3 Operations", abbr: "G3" },
+    { value: "G4", label: "G4 Logistics", abbr: "G4" },
+    { value: "G5", label: "G5 Plans", abbr: "G5" },
+    { value: "G6", label: "G6 CIS", abbr: "G6" },
+    { value: "G7", label: "G7 Training", abbr: "G7" },
+    { value: "G8", label: "G8 Finance", abbr: "G8" },
+    { value: "G9", label: "G9 CIMIC", abbr: "G9" },
+    { value: "IKM", label: "Information and Knowledge Management", abbr: "IKM" },
+    { value: "PAO", label: "Public Affairs Office", abbr: "PAO" },
+    { value: "LEGAL", label: "Legal Office", abbr: "LEGAL" },
+    { value: "MED", label: "Medical", abbr: "MED" }*/
+
+    { value: "G1", label: "G1", abbr: "G1" },
+    { value: "G2", label: "G2", abbr: "G2" },
+    { value: "G3", label: "G3", abbr: "G3" },
+    { value: "G3 AIR", label: "G3 AIR", abbr: "G3AIR" },
+    { value: "G4", label: "G4", abbr: "G4" },
+    { value: "G5", label: "G5", abbr: "G5" },
+    { value: "G6", label: "G6", abbr: "G6" },
+    { value: "G7", label: "G7", abbr: "G7" },
+    { value: "G8", label: "G8", abbr: "G8" },
+    { value: "G9", label: "G9", abbr: "G9" },
+    { value: "F&T", label: "F&T", abbr: "F&T" },
+    { value: "GMED", label: "GMED", abbr: "GMED" },
+    { value: "GENG", label: "GENG", abbr: "GENG" },
+    { value: "HQ SPT", label: "HQ SPT", abbr: "HQ SPT" },
+    { value: "AOCC", label: "AOCC", abbr: "AOCC" },
+    { value: "MOCC", label: "MOCC", abbr: "MOCC" },
+    { value: "LEGAD", label: "LEGAD", abbr: "LEGAD" },
+    { value: "POLAD", label: "POLAD", abbr: "POLAD" },
+    { value: "INFLUENCE", label: "INFLUENCE", abbr: "INFLUENCE" },
+    { value: "PAO", label: "PAO", abbr: "PAO" },
+    { value: "C.STAFF", label: "C.STAFF", abbr: "C.STAFF" },
+    { value: "TOC", label: "TOC", abbr: "TOC" },
+    { value: "EMBC", label: "EMBC", abbr: "EMBC" },
+    { value: "JAGIC", label: "JAGIC", abbr: "JAGIC" },
+    { value: "CECC", label: "CECC", abbr: "CECC" },
+    { value: "INTEL-FC", label: "INTEL-FC", abbr: "INTEL-FC" },
+    { value: "LOGOPSEN", label: "LOGOPSEN", abbr: "LOGOPSEN" },
+
+  ];
+
+
+  var extraDuties = [
+    "IKM SO",
+    "COI Manager",
+    "TASO",
+    "BDCO",
+    "BSO",
+    "OPT B"
+  ];
+
+  var securityGroups = [
+    "M001\\sg m001 sp j1 admin","M001\\sg m001 sp j1 members","M001\\sg m001 sp j2 admin","M001\\sg m001 sp j2 members","M001\\sg m001 sp j3 admin","M001\\sg m001 sp j3 members","M001\\sg m001 sp j35 admin","M001\\sg m001 sp j35 members","M001\\sg m001 sp j3-air admin","M001\\sg m001 sp j3-air members","M001\\sg m001 sp j4 admin","M001\\sg m001 sp j4 members","M001\\sg m001 sp j5 admin","M001\\sg m001 sp j5 members","M001\\sg m001 sp j6 admin","M001\\sg m001 sp j6 members","M001\\sg m001 sp j8 admin","M001\\sg m001 sp j8 members","M001\\sg m001 sp j9 admin","M001\\sg m001 sp j9 members","M001\\sg m001 sp jeng admin","M001\\sg m001 sp jeng members","M001\\sg m001 sp jfires admin","M001\\sg m001 sp jfires members","M001\\sg m001 sp jhq spt admin","M001\\sg m001 sp jhq spt members","M001\\sg m001 sp jmed admin","M001\\sg m001 sp jmed members","M001\\sg m001 sp jagic admin","M001\\sg m001 sp jagic members","M001\\sg m001 sp legad admin","M001\\sg m001 sp legad members","M001\\sg m001 sp logopscen admin","M001\\sg m001 sp logopscen members","M001\\sg m001 sp mocc admin","M001\\sg m001 sp mocc members","M001\\sg m001 sp pao admin","M001\\sg m001 sp pao members","M001\\sg m001 sp polad admin","M001\\sg m001 sp polad members","M001\\sg m001 sp stratcom admin","M001\\sg m001 sp stratcom members","M001\\sg m001 sp ei admin","M001\\sg m001 sp ei members","M001\\sg m001 sp aocc admin","M001\\sg m001 sp aocc members","M001\\sg m001 sp cecc admin","M001\\sg m001 sp cecc members","M001\\sg m001 sp embc admin","M001\\sg m001 sp embc members","M001\\sg m001 sp excon admin","M001\\sg m001 sp excon members","M001\\sg m001 sp intel admin","M001\\sg m001 sp intel members","M001\\sg m001 sp ali admin","M001\\sg m001 sp ali members","M001\\sg m001 sp toc admin","M001\\sg m001 sp toc members","M001\\sg m001 sp dos admin","M001\\sg m001 sp dos members","M001\\sg m001 sp com ofc admin","M001\\sg m001 sp com ofc members","M001\\sg m001 sp cos ofc admin","M001\\sg m001 sp cos ofc members","M001\\sg m001 sp dcom ofc admin","M001\\sg m001 sp dcom ofc members","M001\\sg m001 sp comm div admin","M001\\sg m001 sp comm div members","M001\\sg m001 sp ops div admin","M001\\sg m001 sp ops div members","M001\\sg m001 sp plans div admin","M001\\sg m001 sp plans div members","M001\\sg m001 sp spt div admin","M001\\sg m001 sp spt div members"
+
+
+  ];
+
+  var distributionLists = [
+    "EXERCISE MISSION-NET HQ DIST LIST G1","EXERCISE MISSION-NET HQ DIST LIST G2","EXERCISE MISSION-NET HQ DIST LIST G3","EXERCISE MISSION-NET HQ DIST LIST G3 AIR","EXERCISE MISSION-NET HQ DIST LIST G35","EXERCISE MISSION-NET HQ DIST LIST G4","EXERCISE MISSION-NET HQ DIST LIST G5","EXERCISE MISSION-NET HQ DIST LIST G6","EXERCISE MISSION-NET HQ DIST LIST G8","EXERCISE MISSION-NET HQ DIST LIST G9","EXERCISE MISSION-NET HQ DIST LIST GENG","EXERCISE MISSION-NET HQ DIST LIST GMED","EXERCISE MISSION-NET HQ DIST LIST HQ SPT","EXERCISE MISSION-NET HQ DIST LIST INFLUENCE","EXERCISE MISSION-NET HQ DIST LIST LEGAD OFC","EXERCISE MISSION-NET HQ DIST LIST LO's","EXERCISE MISSION-NET HQ DIST LIST MOCC","EXERCISE MISSION-NET HQ DIST LIST PAO","EXERCISE MISSION-NET HQ DIST LIST POLAD","EXERCISE MISSION-NET HQ DIST LIST STRATCOM","EXERCISE MISSION-NET HQ DIST LIST TARGETING ELEMENT","EXERCISE MISSION-NET HQ DIST LIST ACOS DCOS","EXERCISE MISSION-NET HQ DIST LIST AOCC","EXERCISE MISSION-NET HQ DIST LIST AOCC ME","EXERCISE MISSION-NET HQ DIST LIST COMMAND GROUP USERS","EXERCISE MISSION-NET HQ DIST LIST CSTAFF","EXERCISE MISSION-NET HQ DIST LIST EVAL TEAM","EXERCISE MISSION-NET HQ DIST LIST EXCON","EXERCISE MISSION-NET HQ DIST LIST CECC","EXERCISE MISSION-NET HQ DIST LIST TOC","EXERCISE MISSION-NET HQ DIST LIST ALL ALLIED USERS","EXERCISE MISSION-NET HQ DIST LIST ALL BDCOs","EXERCISE MISSION-NET HQ DIST LIST ALL COI MANAGERS","EXERCISE MISSION-NET HQ DIST LIST ALL GRC USERS","EXERCISE MISSION-NET HQ DIST LIST ALL IKM SOs","EXERCISE MISSION-NET HQ DIST LIST ALL TASOs","EXERCISE MISSION-NET HQ DIST LIST ALL TRG AUDIENCE","EXERCISE MISSION-NET HQ DIST LIST ALL USERS","EXERCISE MISSION-NET HQ DIST LIST ALL BSOs","EXERCISE MISSION-NET HQ DIST LIST ALL REAR","EXERCISE MISSION-NET HQ DIST LIST ALL FMB"
+  ];
+
+  var functionalMailboxes = [
+    "EXERCISE MISSION-NET HQ MAILBOX G1","EXERCISE MISSION-NET HQ MAILBOX G2","EXERCISE MISSION-NET HQ MAILBOX G3","EXERCISE MISSION-NET HQ MAILBOX G3 AIR","EXERCISE MISSION-NET HQ MAILBOX G35","EXERCISE MISSION-NET HQ MAILBOX G4","EXERCISE MISSION-NET HQ MAILBOX G5","EXERCISE MISSION-NET HQ MAILBOX G6","EXERCISE MISSION-NET HQ MAILBOX G7","EXERCISE MISSION-NET HQ MAILBOX G8","EXERCISE MISSION-NET HQ MAILBOX G9","EXERCISE MISSION-NET HQ MAILBOX GENG","EXERCISE MISSION-NET HQ MAILBOX GMED","EXERCISE MISSION-NET HQ MAILBOX HQ SPT","EXERCISE MISSION-NET HQ MAILBOX INFLUENCE","EXERCISE MISSION-NET HQ MAILBOX LEGAD","EXERCISE MISSION-NET HQ MAILBOX MOCC","EXERCISE MISSION-NET HQ MAILBOX PAO","EXERCISE MISSION-NET HQ MAILBOX POLAD","EXERCISE MISSION-NET HQ MAILBOX STRATCOM","EXERCISE MISSION-NET HQ MAILBOX FIRES AND TARGETING","EXERCISE MISSION-NET HQ MAILBOX CIS","EXERCISE MISSION-NET HQ MAILBOX AOCC","EXERCISE MISSION-NET HQ MAILBOX AOCC ME","EXERCISE MISSION-NET HQ MAILBOX CSTAFF IKM","EXERCISE MISSION-NET HQ MAILBOX CSTAFF PROTOCOL","EXERCISE MISSION-NET HQ MAILBOX CSTAFF REGISTRY","EXERCISE MISSION-NET HQ MAILBOX CSTAFF WORKFLOW","EXERCISE MISSION-NET HQ MAILBOX DCOSs","EXERCISE MISSION-NET HQ MAILBOX DCOS COMM OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS OPS OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS PLANS OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS RSPT OFC","EXERCISE MISSION-NET HQ MAILBOX DCOS SPT OFC","EXERCISE MISSION-NET HQ MAILBOX DCOM OFC","EXERCISE MISSION-NET HQ MAILBOX COS","EXERCISE MISSION-NET HQ MAILBOX COS OFC","EXERCISE MISSION-NET HQ MAILBOX COM","EXERCISE MISSION-NET HQ MAILBOX COM OFC","EXERCISE MISSION-NET HQ MAILBOX CECC","EXERCISE MISSION-NET HQ MAILBOX EMBC","EXERCISE MISSION-NET HQ MAILBOX JAGIC","EXERCISE MISSION-NET HQ MAILBOX LOGOPSCEN","EXERCISE MISSION-NET HQ MAILBOX TOC","EXERCISE MISSION-NET HQ MAILBOX AC","EXERCISE MISSION-NET HQ MAILBOX IFC","EXERCISE MISSION-NET HQ MAILBOX CONTROL CENTERS DIRECTORS"
+
+  ];
+
+  var listItemType = "";
+  var currentUser = { login: "", email: "", displayName: "" };
+  var existingItem = null;
+  var isEditMode = false;
+
+  function getWebUrl() {
+    return window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl
+      ? _spPageContextInfo.webAbsoluteUrl
+      : location.origin;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function odataString(s) {
+    return String(s == null ? "" : s).replace(/'/g, "''");
+  }
+
+  function getSharePointError(xhr) {
+    try {
+      var json = JSON.parse(xhr.responseText);
+      if (json && json.error && json.error.message && json.error.message.value) {
+        return json.error.message.value;
+      }
+    } catch (e) {}
+    return "HTTP " + xhr.status + " - " + xhr.statusText;
+  }
+
+  function norm(v) {
+    return String(v || "").trim().replace(/\s+/g, " ");
+  }
+
+  function cap(v) {
+    var s = norm(v).toLowerCase();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+  }
+
+  function upper(v) {
+    return norm(v).toUpperCase();
+  }
+
+  function slugify(v) {
+    return String(v || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toLowerCase();
+  }
+
+  function getBranchAbbr(val) {
+    var found = branches.filter(function (b) { return b.value === val; })[0];
+    return found ? found.abbr : val;
+  }
+
+  function buildEmail(firstName, lastName) {
+    var f = slugify(firstName);
+    var l = slugify(lastName);
+    if (!f || !l) return "";
+    return f.charAt(0) + "." + l + "@" + EMAIL_DOMAIN;
+  }
+
+  function buildTitle(d) {
+    return [
+      cap(d.firstName),
+      cap(d.middleName),
+      upper(d.lastName),
+      upper(d.secondLastName)
+    ].filter(Boolean).join(" ");
+  }
+
+  function buildDisplayName(d) {
+    var branchAbbr = getBranchAbbr(d.branch);
+
+    var mainName = [
+      cap(d.firstName),
+      upper(d.lastName)
+    ].filter(Boolean).join(" ");
+
+    var display = [
+      EXERCISE_PREFIX,
+      branchAbbr,
+      mainName,
+      d.rankCode || ""
+    ].filter(Boolean).join(" ");
+
+    if (norm(d.primaryDutyShort)) {
+      display += " - " + upper(d.primaryDutyShort);
+    }
+
+    return display.trim();
+  }
+
+  function splitMulti(v) {
+    return String(v || "")
+      .split(";")
+      .map(function (x) { return x.trim(); })
+      .filter(Boolean);
+  }
+
+  function val(id) {
+    var el = container.querySelector("#" + id);
+    return el ? el.value.trim() : "";
+  }
+
+  function getChecked(cls) {
+    var out = [];
+    container.querySelectorAll("." + cls + ":checked").forEach(function (el) {
+      out.push(el.value);
+    });
+    return out;
+  }
+
+  function readForm() {
+    var rankCode = val("hqps-rank");
+    var rank = ranks.filter(function (r) { return r.code === rankCode; })[0];
+
+    return {
+      firstName: cap(val("hqps-first-name")),
+      middleName: cap(val("hqps-middle-name")),
+      lastName: upper(val("hqps-last-name")),
+      secondLastName: upper(val("hqps-second-last-name")),
+      rankCode: rankCode,
+      rankOrder: rank ? rank.order : 0,
+      division: val("hqps-division"),
+      branch: val("hqps-branch"),
+      primaryDutyFull: norm(val("hqps-primary-duty-full")),
+      primaryDutyShort: upper(val("hqps-primary-duty-short")),
+      phoneUnclassified: norm(val("hqps-phone-uncl")),
+      phoneClassified: norm(val("hqps-phone-cl")),
+      tentNumber: val("hqps-tent"),
+      remarks: norm(val("hqps-remarks")),
+      extraDuties: getChecked("hqps-extra-duty"),
+      securityGroups: getChecked("hqps-security-group"),
+      distributionLists: getChecked("hqps-distribution-list"),
+      functionalMailboxes: getChecked("hqps-functional-mailbox")
+    };
+  }
+
+  function validate(d) {
+    var errors = [];
+
+    if (!d.firstName) errors.push("First Name is required.");
+    if (!d.lastName) errors.push("Last Name is required.");
+    if (!d.rankCode) errors.push("Rank is required.");
+    if (!d.division) errors.push("Division is required.");
+    if (!d.branch) errors.push("Branch is required.");
+    if (!d.primaryDutyFull) errors.push("Primary Duty Full is required.");
+    if (!d.primaryDutyShort) errors.push("Primary Duty Short is required.");
+    if (!buildEmail(d.firstName, d.lastName)) errors.push("Exercise Email could not be generated.");
+
+    return {
+      valid: errors.length === 0,
+      errors: errors
+    };
+  }
+
+  function getDigest() {
+    return new Promise(function (resolve, reject) {
+      var digest = document.getElementById("__REQUESTDIGEST");
+      if (digest && digest.value) {
+        resolve(digest.value);
+        return;
+      }
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", getWebUrl() + "/_api/contextinfo", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.GetContextWebInformation.FormDigestValue);
+          } catch (e) {
+            reject("Could not read request digest.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while requesting digest.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function getListItemType() {
+    return new Promise(function (resolve, reject) {
+      if (listItemType) {
+        resolve(listItemType);
+        return;
+      }
+
+      var url = getWebUrl() +
+        "/_api/web/lists/getbytitle('" +
+        encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+        "')?$select=ListItemEntityTypeFullName";
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            listItemType = data.d.ListItemEntityTypeFullName;
+            resolve(listItemType);
+          } catch (e) {
+            reject("Could not read ListItemEntityTypeFullName.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while reading list type.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function getCurrentUser() {
+    return new Promise(function (resolve) {
+      var url = getWebUrl() + "/_api/web/currentuser?$select=LoginName,Email,Title";
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        try {
+          var d = JSON.parse(xhr.responseText).d;
+          currentUser = {
+            login: d.LoginName || "",
+            email: d.Email || "",
+            displayName: d.Title || ""
+          };
+        } catch (e) {
+          currentUser = { login: "", email: "", displayName: "" };
+        }
+        resolve();
+      };
+
+      xhr.onerror = function () {
+        resolve();
+      };
+
+      xhr.send();
+    });
+  }
+
+  function getMyRecord() {
+    return new Promise(function (resolve, reject) {
+      if (!currentUser.email) {
+        resolve(null);
+        return;
+      }
+
+      var filter = "SubmittedByEmail eq '" + odataString(currentUser.email) + "'";
+      var url = getWebUrl() +
+        "/_api/web/lists/getbytitle('" +
+        encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+        "')/items?$filter=" + encodeURIComponent(filter) +
+        "&$orderby=Id desc&$top=1";
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            var results = data.d && data.d.results ? data.d.results : [];
+            resolve(results.length ? results[0] : null);
+          } catch (e) {
+            reject("Could not parse current user record.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while reading current user record.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function createItem(payload) {
+    return getListItemType()
+      .then(getDigest)
+      .then(function (digest) {
+        return new Promise(function (resolve, reject) {
+          var url = getWebUrl() +
+            "/_api/web/lists/getbytitle('" +
+            encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+            "')/items";
+
+          payload.__metadata = { type: listItemType };
+
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", url, true);
+          xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+          xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+          xhr.setRequestHeader("X-RequestDigest", digest);
+
+          xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(getSharePointError(xhr));
+            }
+          };
+
+          xhr.onerror = function () {
+            reject("Network error while creating item.");
+          };
+
+          xhr.send(JSON.stringify(payload));
+        });
+      });
+  }
+
+  function updateItem(id, payload) {
+    return getListItemType()
+      .then(getDigest)
+      .then(function (digest) {
+        return new Promise(function (resolve, reject) {
+          var url = getWebUrl() +
+            "/_api/web/lists/getbytitle('" +
+            encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+            "')/items(" + id + ")";
+
+          payload.__metadata = { type: listItemType };
+
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", url, true);
+          xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+          xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+          xhr.setRequestHeader("X-RequestDigest", digest);
+          xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+          xhr.setRequestHeader("IF-MATCH", "*");
+
+          xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(getSharePointError(xhr));
+            }
+          };
+
+          xhr.onerror = function () {
+            reject("Network error while updating item.");
+          };
+
+          xhr.send(JSON.stringify(payload));
+        });
+      });
+  }
+
+  function renderCheckboxGroup(items, cls, checkedValues) {
+    checkedValues = checkedValues || [];
+
+    return items.map(function (item) {
+      var value = typeof item === "string" ? item : item.value;
+      var label = typeof item === "string" ? item : item.label;
+      var checked = checkedValues.indexOf(value) > -1 ? " checked" : "";
+
+      return '<label class="hqps-check-item">' +
+        '<input type="checkbox" class="' + cls + '" value="' + escapeHtml(value) + '"' + checked + '>' +
+        '<span>' + escapeHtml(label) + '</span>' +
+        '</label>';
+    }).join("");
+  }
+
+  function renderRankOptions(selected) {
+    return '<option value="">Select Rank</option>' +
+      ranks.map(function (r) {
+        return '<option value="' + escapeHtml(r.code) + '"' +
+          (r.code === selected ? " selected" : "") + '>' +
+          escapeHtml(r.code + " - " + r.label) +
+          '</option>';
+      }).join("");
+  }
+
+  function renderSelectOptions(arr, placeholder, selected) {
+    return '<option value="">' + escapeHtml(placeholder) + '</option>' +
+      arr.map(function (v) {
+        return '<option value="' + escapeHtml(v) + '"' +
+          (v === selected ? " selected" : "") + '>' +
+          escapeHtml(v) +
+          '</option>';
+      }).join("");
+  }
+
+  function renderBranchOptions(selected) {
+    return '<option value="">Select Branch</option>' +
+      branches.map(function (b) {
+        return '<option value="' + escapeHtml(b.value) + '"' +
+          (b.value === selected ? " selected" : "") + '>' +
+          escapeHtml(b.label) +
+          '</option>';
+      }).join("");
+  }
+
+  function statusBadge(status) {
+    var map = {
+      Pending: { bg: "#fef3c7", color: "#92400e" },
+      Approved: { bg: "#dcfce7", color: "#166534" },
+      Rejected: { bg: "#fee2e2", color: "#b91c1c" }
+    };
+
+    var s = map[status] || { bg: "#f1f5f9", color: "#334155" };
+
+    return '<span style="display:inline-block;padding:4px 14px;border-radius:20px;' +
+      'background:' + s.bg + ';color:' + s.color + ';font-weight:700;font-size:12px;">' +
+      escapeHtml(status || "Unknown") +
+      '</span>';
+  }
+
+  function buildFormHtml(item) {
+    var d = item ? {
+      firstName: item.FirstName || "",
+      middleName: item.MiddleName || "",
+      lastName: item.LastName || "",
+      secondLastName: item.SecondLastName || "",
+      rankCode: item.RankCode || "",
+      division: item.Division || "",
+      branch: item.Branch || "",
+      primaryDutyFull: item.PrimaryDutyFull || "",
+      primaryDutyShort: item.PrimaryDutyShort || "",
+      phoneUnclassified: item.PhoneUnclassified || "",
+      phoneClassified: item.PhoneClassified || "",
+      tentNumber: item.TentNumber || "",
+      remarks: item.Remarks || "",
+      extraDuties: splitMulti(item.ExtraDuties),
+      securityGroups: splitMulti(item.SecurityGroups),
+      distributionLists: splitMulti(item.DistributionLists),
+      functionalMailboxes: splitMulti(item.FunctionalMailboxes)
+    } : {
+      firstName: "",
+      middleName: "",
+      lastName: "",
+      secondLastName: "",
+      rankCode: "",
+      division: "",
+      branch: "",
+      primaryDutyFull: "",
+      primaryDutyShort: "",
+      phoneUnclassified: "",
+      phoneClassified: "",
+      tentNumber: "",
+      remarks: "",
+      extraDuties: [],
+      securityGroups: [],
+      distributionLists: [],
+      functionalMailboxes: []
+    };
+
+    return '' +
+      '<form id="hqps-form" onsubmit="return false;">' +
+        '<div class="hqps-grid">' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">First Name *</label>' +
+            '<input class="hqps-input" id="hqps-first-name" value="' + escapeHtml(d.firstName) + '">' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Middle Name</label>' +
+            '<input class="hqps-input" id="hqps-middle-name" value="' + escapeHtml(d.middleName) + '">' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Last Name *</label>' +
+            '<input class="hqps-input" id="hqps-last-name" value="' + escapeHtml(d.lastName) + '">' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Second Last Name</label>' +
+            '<input class="hqps-input" id="hqps-second-last-name" value="' + escapeHtml(d.secondLastName) + '">' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Rank *</label>' +
+            '<select class="hqps-select" id="hqps-rank">' + renderRankOptions(d.rankCode) + '</select>' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Division *</label>' +
+            '<select class="hqps-select" id="hqps-division">' + renderSelectOptions(divisions, "Select Division", d.division) + '</select>' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Branch *</label>' +
+            '<select class="hqps-select" id="hqps-branch">' + renderBranchOptions(d.branch) + '</select>' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Tent Number</label>' +
+            '<select class="hqps-select" id="hqps-tent">' + renderSelectOptions(tents, "Select Tent", d.tentNumber) + '</select>' +
+          '</div>' +
+
+          '<div class="hqps-field hqps-full">' +
+            '<label class="hqps-label">Primary Duty Full *</label>' +
+            '<textarea class="hqps-textarea" id="hqps-primary-duty-full">' + escapeHtml(d.primaryDutyFull) + '</textarea>' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Primary Duty Short *</label>' +
+            '<input class="hqps-input" id="hqps-primary-duty-short" value="' + escapeHtml(d.primaryDutyShort) + '">' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Phone Unclassified</label>' +
+            '<input class="hqps-input" id="hqps-phone-uncl" value="' + escapeHtml(d.phoneUnclassified) + '">' +
+          '</div>' +
+
+          '<div class="hqps-field">' +
+            '<label class="hqps-label">Phone Classified</label>' +
+            '<input class="hqps-input" id="hqps-phone-cl" value="' + escapeHtml(d.phoneClassified) + '">' +
+          '</div>' +
+
+          '<div class="hqps-field hqps-full">' +
+            '<label class="hqps-label">Extra Duties</label>' +
+            '<div class="hqps-multibox">' + renderCheckboxGroup(extraDuties, "hqps-extra-duty", d.extraDuties) + '</div>' +
+          '</div>' +
+
+          '<div class="hqps-field hqps-full">' +
+            '<label class="hqps-label">Security Groups</label>' +
+            '<div class="hqps-multibox">' + renderCheckboxGroup(securityGroups, "hqps-security-group", d.securityGroups) + '</div>' +
+          '</div>' +
+
+          '<div class="hqps-field hqps-full">' +
+            '<label class="hqps-label">Distribution Lists</label>' +
+            '<div class="hqps-multibox">' + renderCheckboxGroup(distributionLists, "hqps-distribution-list", d.distributionLists) + '</div>' +
+          '</div>' +
+
+          '<div class="hqps-field hqps-full">' +
+            '<label class="hqps-label">Functional Mailboxes</label>' +
+            '<div class="hqps-multibox">' + renderCheckboxGroup(functionalMailboxes, "hqps-functional-mailbox", d.functionalMailboxes) + '</div>' +
+          '</div>' +
+
+          '<div class="hqps-field hqps-full">' +
+            '<label class="hqps-label">Remarks</label>' +
+            '<textarea class="hqps-textarea" id="hqps-remarks">' + escapeHtml(d.remarks) + '</textarea>' +
+          '</div>' +
+
+          '<div class="hqps-preview-box">' +
+            '<h4 class="hqps-preview-title">Generated Values</h4>' +
+            '<div class="hqps-preview-row"><strong>Exercise Email:</strong> <span id="hqps-preview-email">-</span></div>' +
+            '<div class="hqps-preview-row"><strong>Display Name:</strong> <span id="hqps-preview-display">-</span></div>' +
+          '</div>' +
+
+        '</div>' +
+
+        '<div id="hqps-msg" class="hqps-msg"></div>' +
+
+        '<div class="hqps-actions">' +
+          '<button type="button" class="hqps-btn" id="hqps-submit-btn">Submit for Approval</button>' +
+        '</div>' +
+      '</form>';
+  }
+
+  function updatePreview() {
+    var d = readForm();
+    var email = buildEmail(d.firstName, d.lastName);
+    var display = buildDisplayName(d);
+
+    var emailBox = container.querySelector("#hqps-preview-email");
+    var displayBox = container.querySelector("#hqps-preview-display");
+
+    if (emailBox) emailBox.textContent = email || "-";
+    if (displayBox) displayBox.textContent = display || "-";
+  }
+
+  function bindFormEvents() {
+    [
+      "hqps-first-name",
+      "hqps-middle-name",
+      "hqps-last-name",
+      "hqps-second-last-name",
+      "hqps-rank",
+      "hqps-division",
+      "hqps-branch",
+      "hqps-primary-duty-full",
+      "hqps-primary-duty-short"
+    ].forEach(function (id) {
+      var el = container.querySelector("#" + id);
+      if (el) {
+        el.addEventListener("input", updatePreview);
+        el.addEventListener("change", updatePreview);
+      }
+    });
+
+    var btn = container.querySelector("#hqps-submit-btn");
+    if (!btn) return;
+
+    btn.addEventListener("click", submitForm);
+  }
+
+  function submitForm() {
+    var d = readForm();
+    var check = validate(d);
+    var msg = container.querySelector("#hqps-msg");
+    var btn = container.querySelector("#hqps-submit-btn");
+
+    if (!check.valid) {
+      msg.textContent = check.errors.join(" ");
+      msg.className = "hqps-msg error";
+      return;
+    }
+
+    var exerciseEmail = buildEmail(d.firstName, d.lastName);
+    var title = buildTitle(d);
+    var displayName = buildDisplayName(d);
+
+    var payload = {
+      Title: title,
+      FirstName: d.firstName,
+      MiddleName: d.middleName,
+      LastName: d.lastName,
+      SecondLastName: d.secondLastName,
+      RankCode: d.rankCode,
+      RankOrder: d.rankOrder,
+      Division: d.division,
+      Branch: d.branch,
+      PrimaryDutyFull: d.primaryDutyFull,
+      PrimaryDutyShort: d.primaryDutyShort,
+      ExtraDuties: d.extraDuties.join("; "),
+      SecurityGroups: d.securityGroups.join("; "),
+      DistributionLists: d.distributionLists.join("; "),
+      FunctionalMailboxes: d.functionalMailboxes.join("; "),
+      PhoneUnclassified: d.phoneUnclassified,
+      PhoneClassified: d.phoneClassified,
+      TentNumber: d.tentNumber,
+      Remarks: d.remarks,
+      ExerciseEmail: exerciseEmail,
+      DisplayName: displayName,
+      UniqueKey: exerciseEmail.toLowerCase(),
+      SubmittedByEmail: currentUser.email,
+      SubmittedByName: currentUser.displayName,
+      SubmissionStatus: "Pending",
+      ApprovalNotes: "",
+      ApprovedBy: "",
+      ApprovedOn: null,
+      SubmittedOn: new Date().toISOString(),
+      IsActive: "Inactive"
+    };
+
+    msg.textContent = "";
+    msg.className = "hqps-msg";
+    btn.disabled = true;
+    btn.textContent = "Submitting...";
+
+    var action = existingItem
+      ? updateItem(existingItem.Id, payload)
+      : createItem(payload);
+
+    action
+      .then(function () {
+        msg.textContent = "Submitted successfully. Awaiting IKM SO approval.";
+        msg.className = "hqps-msg success";
+        isEditMode = false;
+        return getMyRecord();
+      })
+      .then(function (item) {
+        existingItem = item;
+        renderView();
+      })
+      .catch(function (err) {
+        msg.textContent = "Submission failed: " + String(err);
+        msg.className = "hqps-msg error";
+        btn.disabled = false;
+        btn.textContent = "Submit for Approval";
+      });
+  }
+
+  function renderView() {
+    var root = container.querySelector("#hqps-root");
+    if (!root) return;
+
+    if (!existingItem) {
+      root.innerHTML =
+        '<h3 class="hqps-section-title">Personnel Registration</h3>' +
+        '<div class="hqps-card">' + buildFormHtml(null) + '</div>';
+
+      bindFormEvents();
+      updatePreview();
+      return;
+    }
+
+    var status = existingItem.SubmissionStatus || "Pending";
+
+    if (status === "Approved" && !isEditMode) {
+      root.innerHTML =
+        '<h3 class="hqps-section-title">Your Registration</h3>' +
+        '<div class="hqps-card">' +
+          '<div class="hqps-status-box">' +
+            '<div style="margin-bottom:12px;">' + statusBadge("Approved") + '</div>' +
+            '<div class="hqps-info-row"><strong>Name:</strong> ' + escapeHtml(existingItem.Title || "") + '</div>' +
+            '<div class="hqps-info-row"><strong>Rank:</strong> ' + escapeHtml(existingItem.RankCode || "") + '</div>' +
+            '<div class="hqps-info-row"><strong>Division:</strong> ' + escapeHtml(existingItem.Division || "") + '</div>' +
+            '<div class="hqps-info-row"><strong>Branch:</strong> ' + escapeHtml(existingItem.Branch || "") + '</div>' +
+            '<div class="hqps-info-row"><strong>Exercise Email:</strong> ' + escapeHtml(existingItem.ExerciseEmail || "") + '</div>' +
+            '<div class="hqps-info-row" style="margin-top:10px;color:#64748b;">Your record is active in the directory views.</div>' +
+          '</div>' +
+          '<div class="hqps-actions">' +
+            '<button type="button" class="hqps-btn" id="hqps-edit-btn">Edit My Details</button>' +
+          '</div>' +
+        '</div>';
+
+      container.querySelector("#hqps-edit-btn").addEventListener("click", function () {
+        isEditMode = true;
+        renderView();
+      });
+
+      return;
+    }
+
+    if (status === "Approved" && isEditMode) {
+      root.innerHTML =
+        '<h3 class="hqps-section-title">Edit Your Details</h3>' +
+        '<div class="hqps-card">' +
+          '<div class="hqps-feedback">' +
+            'Editing an approved record will reset it to <strong>Pending</strong> until IKM SO approves it again.' +
+          '</div>' +
+          buildFormHtml(existingItem) +
+        '</div>';
+
+      var actions = container.querySelector(".hqps-actions");
+      if (actions) {
+        var cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "hqps-btn hqps-btn-secondary";
+        cancel.textContent = "Cancel";
+        cancel.onclick = function () {
+          isEditMode = false;
+          renderView();
+        };
+        actions.insertBefore(cancel, actions.firstChild);
+      }
+
+      bindFormEvents();
+      updatePreview();
+      return;
+    }
+
+    if (status === "Pending") {
+      root.innerHTML =
+        '<h3 class="hqps-section-title">Your Registration</h3>' +
+        '<div class="hqps-card">' +
+          '<div class="hqps-status-box">' +
+            '<div style="margin-bottom:12px;">' + statusBadge("Pending") + '</div>' +
+            '<div class="hqps-info-row"><strong>Name:</strong> ' + escapeHtml(existingItem.Title || "") + '</div>' +
+            '<div class="hqps-info-row"><strong>Branch:</strong> ' + escapeHtml(existingItem.Branch || "") + '</div>' +
+            '<div class="hqps-info-row" style="margin-top:10px;color:#64748b;">Your submission is awaiting IKM SO approval.</div>' +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    if (status === "Rejected") {
+      root.innerHTML =
+        '<h3 class="hqps-section-title">Your Registration</h3>' +
+        '<div class="hqps-card">' +
+          '<div class="hqps-status-box">' +
+            '<div style="margin-bottom:12px;">' + statusBadge("Rejected") + '</div>' +
+            '<div class="hqps-feedback">' +
+              '<strong>IKM SO Feedback:</strong><br>' +
+              escapeHtml(existingItem.ApprovalNotes || "No feedback provided.") +
+            '</div>' +
+          '</div>' +
+          buildFormHtml(existingItem) +
+        '</div>';
+
+      bindFormEvents();
+      updatePreview();
+      return;
+    }
+
+    root.innerHTML =
+      '<div class="hqps-card">' +
+        '<div class="hqps-msg error">Unknown submission status: ' + escapeHtml(status) + '</div>' +
+      '</div>';
+  }
+
+  function renderShell() {
+    container.innerHTML =
+      '<style>' +
+      '#hqp-submit-webpart-legacy,#hqp-submit-webpart-legacy *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}' +
+      '#hqp-submit-webpart-legacy{width:100%;}' +
+      '.hqps-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}' +
+      '.hqps-section-title{font-size:14px;font-weight:700;margin:0 0 15px;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}' +
+      '.hqps-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px 20px;}' +
+      '.hqps-field{display:flex;flex-direction:column;gap:8px;}' +
+      '.hqps-full{grid-column:1/-1;}' +
+      '.hqps-label{font-size:13px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.4px;}' +
+      '.hqps-input,.hqps-select,.hqps-textarea{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:10px 12px;font-size:14px;color:#1f2937;background:#fff;}' +
+      '.hqps-textarea{min-height:88px;resize:vertical;}' +
+      '.hqps-input:focus,.hqps-select:focus,.hqps-textarea:focus{outline:none;border-color:#4ea8de;box-shadow:0 0 0 3px rgba(78,168,222,.15);}' +
+      '.hqps-multibox{border:1px solid #d9e1ea;border-radius:6px;background:#f8fafc;padding:12px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px;max-height:170px;overflow:auto;}' +
+      '.hqps-check-item{display:flex;align-items:center;gap:8px;font-size:13px;color:#334155;}' +
+      '.hqps-preview-box{grid-column:1/-1;background:#f8fafc;border:1px solid #d9e1ea;border-radius:8px;padding:16px;}' +
+      '.hqps-preview-title{margin:0 0 12px;font-size:13px;font-weight:700;color:#1d3557;text-transform:uppercase;}' +
+      '.hqps-preview-row{margin:0 0 8px;font-size:13px;color:#334155;}' +
+      '.hqps-actions{margin-top:22px;display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;}' +
+      '.hqps-btn{min-width:160px;background:#1d3557;color:#fff;padding:10px 16px;border-radius:4px;font-size:12px;border:none;cursor:pointer;font-weight:700;text-transform:uppercase;letter-spacing:.3px;transition:.2s;}' +
+      '.hqps-btn:hover{background:#274c77;}' +
+      '.hqps-btn:disabled{background:#64748b;cursor:not-allowed;}' +
+      '.hqps-btn-secondary{background:#6c757d;}' +
+      '.hqps-btn-secondary:hover{background:#5a6268;}' +
+      '.hqps-msg{margin-top:16px;font-size:13px;line-height:1.5;}' +
+      '.hqps-msg.error{color:#b91c1c;}' +
+      '.hqps-msg.success{color:#166534;}' +
+      '.hqps-status-box{padding:18px;border-radius:8px;border:1px solid #d9e1ea;background:#f8fafc;margin-bottom:18px;}' +
+      '.hqps-info-row{font-size:13px;color:#334155;margin:5px 0;}' +
+      '.hqps-info-row strong{color:#1d3557;}' +
+      '.hqps-feedback{padding:14px;border-radius:6px;background:#fffbeb;border-left:4px solid #f59e0b;margin:0 0 16px 0;font-size:13px;color:#78350f;}' +
+      '@media(max-width:900px){.hqps-grid{grid-template-columns:1fr;}.hqps-multibox{grid-template-columns:1fr;}}' +
+      /* Keyboard focus must stay visible. */
+      '#hqp-submit-webpart-legacy a:focus-visible,#hqp-submit-webpart-legacy button:focus-visible,#hqp-submit-webpart-legacy input:focus-visible,' +
+      '#hqp-submit-webpart-legacy select:focus-visible,#hqp-submit-webpart-legacy textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}' +
+      '</style>' +
+      '<div id="hqps-root"><div style="padding:20px;font-size:14px;color:#475569;">Loading...</div></div>';
+  }
+
+  function init() {
+    renderShell();
+
+    getCurrentUser()
+      .then(getMyRecord)
+      .then(function (item) {
+        existingItem = item;
+        renderView();
+      })
+      .catch(function (err) {
+        var root = container.querySelector("#hqps-root");
+        if (root) {
+          root.innerHTML =
+            '<div class="hqps-card">' +
+              '<div class="hqps-msg error">Initialization failed: ' + escapeHtml(String(err)) + '</div>' +
+            '</div>';
+        }
+      });
+  }
+
+  init();
+})();
+</script>

@@ -1,0 +1,628 @@
+<!-- ============================================================
+     RRT — SCRIPT 1: SUBMISSION PORTAL v5
+     Page: rrt-submit
+     SharePoint Library: RRT_Templates
+     Folder: RRT_Templates/RRT_Templates
+     ============================================================ -->
+
+     <div id="hqp-rrt-submit-webpart"></div>
+
+     <script>
+     (function(){
+
+     /* =========================================================
+        CONFIG
+     ========================================================= */
+     var SITE_URL = "";   /* leave empty — the page resolves its own site */
+     var LIBRARY  = "RRT_Templates";
+     var FOLDER   = "RRT_Templates";
+
+     /* ══════════════════════════════════════════════════════════════════════════════
+        REFERENCE DATA — defined ONCE per file, derived where possible.
+        ⚠️ These values also exist in the sibling fragments of this application. A value
+        added or renamed here must be changed in the others too, or the form will write
+        something the filters can never match. That is exactly how one area code drifted
+        between the form and the two views and went unnoticed.
+        ALL_UNITS below is the structured source; the flat lists are derived from it.
+        ══════════════════════════════════════════════════════════════════════════════ */
+     var REPORT_TYPES  = ["ROUTINE","EVENT DRIVEN ASAP","DAILY","WEEKLY","ON ORDER"];
+     var RESPONSES     = ["REQUIRED","NOT REQUIRED"];
+     var APPROVAL_AUTH = ["COM","DCOM","COS","DCOS","ACOS","DACOS","CHIEF","OTHER"];
+     var METHODS       = ["EMAIL SPP","SHAREPOINT","SIGNAL","OTHER"];
+     var SECURITY      = ["UNCLASSIFIED","RESTRICTED RELEASABLE TO PARTNERS","CONFIDENTIAL RELEASABLE TO PARTNERS","SECRET RELEASABLE TO PARTNERS"];
+     var DIRECTIONS    = ["INCOMING","OUTGOING"];
+
+     var ALL_UNITS = [
+       {group:"Branches",         units:["G1","G2","G3","G3 AIR","G35","G4","G5","G6","G8","G9","F-T","GMED","GENG","HQ SPT","AOCC","MOCC","LEGAD","POLAD","INFLUENCE","PAO","C. STAFF"]},
+       {group:"Control Centers",  units:["TOC","EMBC","JAGIC","CECC","INTEL-FC","LOGOPSEN"]},
+       {group:"WF Troops",        units:["GBAD","AAVN","CIMIC","MP","SIGNAL","MILENG","IFS","PSYOPS","CSSIMED","ISTAR","RECCE","FP","POW","CBRN","CSS"]},
+       {group:"Divisions",        units:["1 DIV","2 DIV","3 DIV","4 DIV"]},
+       {group:"WFC's Reserve",    units:["1 RES BDE","2 RES BDE"]},
+       {group:"HICON/SIDECON",   units:["COMPONENT CMD","CTF","HIGHER CORPS","JLSG","JFAC","CHIEF LO","LO"]},
+       {group:"Internal / Higher",units:["COM","DCOM","COS","OPS","COMM","PLANS","SPT"]}
+     ];
+
+     /* Derived from ALL_UNITS — do not restate these values by hand. */
+     function unitsOf(groupName){
+       var g=ALL_UNITS.filter(function(x){return x.group===groupName;})[0];
+       return g?g.units.slice():[];
+     }
+     var TEMPLATE_OWNERS = unitsOf("Branches");
+     var AREAS           = unitsOf("Control Centers").concat(["MAIN","REAR","EXCON"]);
+
+     var F = {
+       reportName:"ReportName", abbreviation:"Abbreviation", type:"TypeOfReport",
+       reference:"Reference", owner:"TemplateOwner", direction:"ReportDirection",
+       drafter:"Drafter", receiver:"Receiver", responses:"Responses",
+       auth:"ApprovalAuthority", draftDeadline:"DraftersDeadline",
+       fwdSuspense:"ReceiversSuspense", method:"SendReceiveMethod",
+       area:"Area", security:"SecurityClassification",
+       status:"TemplateStatus", comments:"ManagerComments",
+       version:"TemplateVersion", isCurrent:"IsCurrent"
+     };
+
+     var S_PENDING  = "PENDING";
+     var S_REJECTED = "REJECTED";
+
+     /* =========================================================
+        STATE
+     ========================================================= */
+     var container = document.getElementById("hqp-rrt-submit-webpart");
+     if(!container) return;
+     var items = [], entityType = "";
+
+     /* =========================================================
+        HELPERS
+     ========================================================= */
+     function web(){
+       /* Resolve from the page, like the rest of the repository, so the fragment works on
+          any site without editing. SITE_URL is only a fallback outside SharePoint context. */
+       return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || SITE_URL || location.origin;
+     }
+     function webRel(){
+       var r=(window._spPageContextInfo && _spPageContextInfo.webServerRelativeUrl) || "";
+       return r==="/"?"":r;
+     }
+     function digest(){ return document.getElementById("__REQUESTDIGEST").value; }
+     function esc(v){
+       if(v==null) return "";
+       return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+     }
+     function val(id){ return ((document.getElementById(id)||{}).value||"").trim(); }
+     function sel(id){ return (document.getElementById(id)||{}).value||""; }
+     function msgEl(id,type,text){
+       var el=document.getElementById(id); if(!el) return;
+       el.style.color={error:"#b91c1c",success:"#166534",info:"#1d4ed8"}[type]||"#334155";
+       el.innerHTML=text;
+     }
+     function typeKey(t){
+       if(!t) return "other";
+       return t.toLowerCase().replace(/\s+/g,"-").replace(/[^a-z-]/g,"");
+     }
+     function statusColor(s){
+       return s===S_PENDING?"#d97706":s===S_REJECTED?"#c62828":"#64748b";
+     }
+     function optHtml(arr,sel_val){
+       return arr.map(function(v){
+         return "<option value='"+esc(v)+"'"+(v===sel_val?" selected":"")+">"+esc(v)+"</option>";
+       }).join("");
+     }
+     function filterOptHtml(arr){
+       return "<option value=''>ALL</option>"+arr.map(function(v){
+         return "<option value='"+esc(v)+"'>"+esc(v)+"</option>";
+       }).join("");
+     }
+     function getCheckedValues(name){
+       var r=[];
+       document.querySelectorAll("input[name='"+name+"']:checked").forEach(function(b){r.push(b.value);});
+       return r.join(", ");
+     }
+
+     /* =========================================================
+        FILENAME
+        Format: OriginalName_BRANCH.docx
+        Each Branch has unique suffix — no conflicts between Branches
+        overwrite=true — same Branch replacing same file = ok
+     ========================================================= */
+     function makeFilename(file, owner){
+       var n = file.name.toLowerCase();
+       var ext = n.endsWith(".docx") ? ".docx"
+       :n.endsWith(".xlsx") ? ".xlsx"
+       :n.endsWith(".xls") ? ".xls"
+       :n.endsWith(".doc") ? ".doc"
+       :(file.name.match(/\.[^.]+$/) || [".docx"])[0];
+       var base = file.name.replace(/\.[^.]+$/,"");
+       var suffix = (owner||"XX").replace(/[^a-zA-Z0-9]/g,"_");
+       return base + "_" + suffix + ext;
+     }
+
+     /* =========================================================
+        API
+     ========================================================= */
+     function apiGet(url){
+       return new Promise(function(res,rej){
+         var x=new XMLHttpRequest();
+         x.open("GET",url,true);
+         x.setRequestHeader("Accept","application/json;odata=verbose");
+         x.onload=function(){ x.status>=200&&x.status<300?res(JSON.parse(x.responseText)):rej("HTTP "+x.status+": "+x.responseText); };
+         x.onerror=function(){rej("Network error");};
+         x.send();
+       });
+     }
+     function apiMerge(url,payload,et){
+       return new Promise(function(res,rej){
+         payload.__metadata={type:et};
+         var x=new XMLHttpRequest();
+         x.open("POST",url,true);
+         x.setRequestHeader("Accept","application/json;odata=verbose");
+         x.setRequestHeader("Content-Type","application/json;odata=verbose");
+         x.setRequestHeader("X-RequestDigest",digest());
+         x.setRequestHeader("IF-MATCH","*");
+         x.setRequestHeader("X-HTTP-Method","MERGE");
+         x.onload=function(){ x.status===204?res():rej("HTTP "+x.status+": "+x.responseText); };
+         x.onerror=function(){rej("Network error");};
+         x.send(JSON.stringify(payload));
+       });
+     }
+     function apiDel(url){
+       return new Promise(function(res,rej){
+         var x=new XMLHttpRequest();
+         x.open("POST",url,true);
+         x.setRequestHeader("Accept","application/json;odata=verbose");
+         x.setRequestHeader("X-RequestDigest",digest());
+         x.setRequestHeader("IF-MATCH","*");
+         x.setRequestHeader("X-HTTP-Method","DELETE");
+         x.onload=function(){ (x.status===200||x.status===204)?res():rej("HTTP "+x.status); };
+         x.onerror=function(){rej("Network error");};
+         x.send();
+       });
+     }
+     function getEntityType(){
+       return apiGet(web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')?$select=ListItemEntityTypeFullName")
+         .then(function(d){ entityType=d.d.ListItemEntityTypeFullName; });
+     }
+     function uploadFile(file, filename){
+       return new Promise(function(res,rej){
+         var reader=new FileReader();
+         reader.onload=function(e){
+           /* overwrite=true: same Branch replacing same report = update file in place */
+           var url=web()+"/_api/web/getfolderbyserverrelativeurl('"+webRel()+"/"+LIBRARY+"/"+FOLDER+"')/files/add(url='"+encodeURIComponent(filename)+"',overwrite=true)";
+           var x=new XMLHttpRequest();
+           x.open("POST",url,true);
+           x.setRequestHeader("Accept","application/json;odata=verbose");
+           x.setRequestHeader("X-RequestDigest",digest());
+           x.onload=function(){ x.status>=200&&x.status<300?res(JSON.parse(x.responseText)):rej("Upload HTTP "+x.status+": "+x.responseText); };
+           x.onerror=function(){rej("Upload network error");};
+           x.send(e.target.result);
+         };
+         reader.onerror=function(){rej("File read error");};
+         reader.readAsArrayBuffer(file);
+       });
+     }
+     function getFileItem(d){ return apiGet(d.d.ListItemAllFields.__deferred.uri); }
+     /* A resubmission is a revision of the same template on the same row, so the version has
+        to move: 1.0 -> 1.1 -> 1.2. It was previously written as the literal "1.0" on every
+        save, so every template read 1.0 however many times it had been corrected — the column
+        and the IsCurrent flag were both there, but nothing ever advanced the number. */
+     function nextVersion(prev){
+       var n=parseFloat(prev);
+       if(!isFinite(n)||n<=0)return "1.0";
+       return (Math.round(n*10)/10+0.1).toFixed(1);
+     }
+
+     function fileUrl(item){
+       /* FileRef is already server-relative ("/site/Library/file.docx"). Returning it as-is
+          lets the browser resolve it against the current host, so the link follows the
+          deployment instead of pointing at whichever host was hardcoded here. */
+       return item.FileRef||"";
+     }
+
+     /* =========================================================
+        LOAD — PENDING + REJECTED only (submitter sees own items)
+     ========================================================= */
+     function load(){
+       var fields="Id,Title,FileRef,FileLeafRef,ReportName,Abbreviation,TypeOfReport,Reference,TemplateOwner,ReportDirection,Drafter,Receiver,Responses,ApprovalAuthority,DraftersDeadline,ReceiversSuspense,SendReceiveMethod,Area,SecurityClassification,TemplateStatus,ManagerComments,TemplateVersion,IsCurrent";
+       var filter="("+F.status+" eq 'PENDING' or "+F.status+" eq 'REJECTED')";
+       var url=web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items?$select="+fields+"&$filter="+filter+"&$orderby=Modified desc&$top=5000";
+       return apiGet(url).then(function(d){ items=d.d.results; });
+     }
+
+     /* =========================================================
+        RENDER
+     ========================================================= */
+     function render(){
+       container.innerHTML=getStyles()+buildMain()+buildModal();
+       renderRows(items);
+     }
+
+     function buildMain(){
+       var h="<div class='sub-title'>REPORT &amp; RETURN TEMPLATE — SUBMISSION PORTAL</div>";
+       h+="<div class='sub-card'>";
+       h+="<div class='sub-toolbar'>";
+       h+="<button type='button' class='btn-primary' onclick='subOpenNew()'>+ Submit New Template</button>";
+       h+="<div class='sub-filter-group'><span class='sub-filter-label'>Type</span><select class='sub-filter' onchange='subFilter()' id='sub-ftype'>"+filterOptHtml(REPORT_TYPES)+"</select></div>";
+       h+="<div class='sub-filter-group'><span class='sub-filter-label'>Owner</span><select class='sub-filter' onchange='subFilter()' id='sub-fowner'>"+filterOptHtml(TEMPLATE_OWNERS)+"</select></div>";
+       h+="<div class='sub-filter-group'><span class='sub-filter-label'>Status</span><select class='sub-filter' onchange='subFilter()' id='sub-fstatus'><option value=''>ALL</option><option>PENDING</option><option>REJECTED</option></select></div>";
+       h+="<div class='sub-filter-group'><span class='sub-filter-label'>Search</span><input class='sub-search' id='sub-fsrch' placeholder='Name, abbr...' oninput='subFilter()'></div>";
+       h+="</div>";
+       h+="<div class='sub-count' id='sub-count'></div>";
+       h+="<div class='sub-table-wrap'>";
+       h+="<table class='sub-table'><thead><tr>";
+       h+="<th>Report Name</th><th>Abbr.</th><th>Owner</th><th>Type</th><th>Direction</th>";
+       h+="<th>Status</th><th>Manager Comments</th><th>File</th><th>Action</th>";
+       h+="</tr></thead><tbody id='sub-tbody'></tbody></table></div></div>";
+       return h;
+     }
+
+     function renderRows(list){
+       var tbody=document.getElementById("sub-tbody");
+       var cnt=document.getElementById("sub-count");
+       if(!tbody) return;
+       if(cnt) cnt.innerHTML=list.length+" template"+(list.length!==1?"s":"")+" found";
+       if(!list.length){
+         tbody.innerHTML="<tr><td colspan='9' style='padding:18px;color:#64748b;text-align:center;'>No pending or rejected templates.</td></tr>";
+         return;
+       }
+       var h="";
+       list.forEach(function(item){
+         var status=item[F.status]||"";
+         h+="<tr>";
+         h+="<td><b>"+esc(item[F.reportName]||item.Title)+"</b></td>";
+         h+="<td>"+esc(item[F.abbreviation])+"</td>";
+         h+="<td>"+esc(item[F.owner])+"</td>";
+         h+="<td><span class='type-badge t-"+typeKey(item[F.type])+"'>"+esc(item[F.type])+"</span></td>";
+         h+="<td><span class='dir-badge "+(item[F.direction]==="INCOMING"?"dir-in":"dir-out")+"'>"+esc(item[F.direction])+"</span></td>";
+         h+="<td><span class='status-badge' style='background:"+statusColor(status)+"'>"+esc(status)+"</span></td>";
+         h+="<td class='comment-cell'>"+esc(item[F.comments]||"—")+"</td>";
+         h+="<td><a class='link' href='"+fileUrl(item)+"' target='_blank'>Open</a></td>";
+         h+="<td>"+(status===S_REJECTED
+           ?"<span class='link' onclick='subOpenResubmit("+item.Id+")'>&#8617; Resubmit</span>"
+           :"<span style='color:#64748b;font-size:11px;'>Awaiting review</span>")+"</td>";
+         h+="</tr>";
+       });
+       tbody.innerHTML=h;
+     }
+
+     window.subFilter=function(){
+       var tp=sel("sub-ftype"), ow=sel("sub-fowner"), st=sel("sub-fstatus");
+       var q=((document.getElementById("sub-fsrch")||{}).value||"").toLowerCase();
+       renderRows(items.filter(function(i){
+         if(tp&&i[F.type]!==tp) return false;
+         if(ow&&i[F.owner]!==ow) return false;
+         if(st&&i[F.status]!==st) return false;
+         if(q&&[i[F.reportName],i[F.abbreviation],i[F.owner],i[F.type],i[F.direction]].join(" ").toLowerCase().indexOf(q)<0) return false;
+         return true;
+       }));
+     };
+
+     /* =========================================================
+        MODAL
+     ========================================================= */
+     window.subOpenNew=function(){
+       document.getElementById("sub-modal-title").innerHTML="Submit New Template";
+       document.getElementById("sub-modal-body").innerHTML=buildForm("new",{});
+       document.getElementById("sub-modal").style.display="flex";
+       syncDraftRecv();
+     };
+     window.subOpenResubmit=function(id){
+       var item=items.find(function(x){return x.Id===id;}); if(!item) return;
+       document.getElementById("sub-modal-title").innerHTML="Resubmit Corrected Template";
+       document.getElementById("sub-modal-body").innerHTML=buildForm("resubmit",item);
+       document.getElementById("sub-modal").style.display="flex";
+       syncDraftRecv();
+     };
+     window.subClose=function(){ document.getElementById("sub-modal").style.display="none"; };
+
+     /* =========================================================
+        FORM BUILDER
+     ========================================================= */
+     function buildForm(mode,src){
+       var h="";
+
+       if(mode==="resubmit"){
+         h+="<div class='rejected-banner'>";
+         h+="<b>&#9888; REJECTED — Manager comments:</b><br>";
+         h+=esc(src[F.comments]||"No comments provided.");
+         h+="</div>";
+       }
+
+       h+="<div class='form-grid'>";
+       h+=ff("Report Name *","sub-f-name","input","",src[F.reportName]);
+       h+=ff("Report Abbreviation *","sub-f-abbr","input","",src[F.abbreviation]);
+       h+=ff("Type of Report *","sub-f-type","select",REPORT_TYPES,src[F.type]);
+       h+=ff("Reference","sub-f-ref","input","",src[F.reference]);
+       h+=ff("Template Owner *","sub-f-owner","select",TEMPLATE_OWNERS,src[F.owner]);
+       h+=ff("Report Direction *","sub-f-dir","select",DIRECTIONS,src[F.direction]);
+       h+="</div>";
+
+       h+="<div class='form-grid'>";
+       h+=ff("Responses *","sub-f-resp","select",RESPONSES,src[F.responses]);
+       h+=ff("Approval Authority *","sub-f-auth","select",APPROVAL_AUTH,src[F.auth]);
+       h+=ff("Drafters Submission Deadline","sub-f-ddl","input","",src[F.draftDeadline]);
+       h+=ff("Receivers' Forwarding Suspense","sub-f-susp","input","",src[F.fwdSuspense]);
+       h+=ff("Send/Receive Method *","sub-f-meth","select",METHODS,src[F.method]);
+       h+=ff("Area *","sub-f-area","select",AREAS,src[F.area]);
+       h+=ff("Security Classification *","sub-f-sec","select",SECURITY,src[F.security]);
+       h+="</div>";
+
+       /* Drafter / Receiver */
+       var curDraftArr=(src[F.drafter]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+       var curRcvArr=(src[F.receiver]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+
+       h+="<div class='dr-wrap'>";
+       h+="<div class='dr-panel'>";
+       h+="<div class='dr-panel-title'>Drafter(s) *</div>";
+       h+="<div class='dr-note'>Selecting a unit here disables it as Receiver.</div>";
+       h+="<div class='unit-list'>";
+       ALL_UNITS.forEach(function(grp){
+         h+="<div class='unit-group-title'>"+esc(grp.group)+"</div>";
+         grp.units.forEach(function(unit){
+           var chk=curDraftArr.indexOf(unit)>=0?" checked":"";
+           h+="<label class='unit-chk' id='dlab-"+esc(unit)+"'>";
+           h+="<input type='checkbox' name='sub-drafter' value='"+esc(unit)+"'"+chk+" onchange='syncDraftRecv()'> "+esc(unit)+"</label>";
+         });
+       });
+       h+="</div></div>";
+
+       h+="<div class='dr-panel'>";
+       h+="<div class='dr-panel-title'>Receiver(s) *</div>";
+       h+="<div class='dr-note'>Units selected as Drafter are disabled here.</div>";
+       h+="<div class='unit-list'>";
+       ALL_UNITS.forEach(function(grp){
+         h+="<div class='unit-group-title'>"+esc(grp.group)+"</div>";
+         grp.units.forEach(function(unit){
+           var chk=curRcvArr.indexOf(unit)>=0?" checked":"";
+           var dis=curDraftArr.indexOf(unit)>=0?" disabled":"";
+           h+="<label class='unit-chk"+(dis?" unit-disabled":"")+"' id='rlab-"+esc(unit)+"'>";
+           h+="<input type='checkbox' name='sub-receiver' value='"+esc(unit)+"'"+chk+dis+" onchange='syncDraftRecv()'> "+esc(unit)+"</label>";
+         });
+       });
+       h+="</div></div>";
+       h+="</div>";
+
+       /* File upload */
+       h+="<div class='form-field' style='margin-top:12px;'>";
+       if(mode==="resubmit"){
+         h+="<label>Replace File (optional — leave empty to keep existing file)</label>";
+         h+="<input id='sub-f-file' type='file' accept='.docx,.doc,.xls,.xlsx'>";
+         h+="<div style='font-size:11px;color:#64748b;margin-top:4px;'>Current file: <b>"+esc(src.FileLeafRef||"—")+"</b></div>";
+       } else {
+         h+="<label>Template File (.docx / .doc / .xlsx / .xls) *</label>";
+         h+="<input id='sub-f-file' type='file' accept='.docx,.doc,.xls,.xlsx'>";
+       }
+       h+="</div>";
+
+       h+="<div class='form-actions'>";
+       h+="<button type='button' class='btn-cancel' onclick='subClose()'>Cancel</button>";
+       h+="<button type='button' class='btn-primary' onclick='subSubmit(\""+mode+"\","+(src.Id||0)+")'>Submit Template</button>";
+       h+="</div>";
+       h+="<div id='sub-msg' style='margin-top:10px;font-size:13px;font-weight:600;min-height:18px;'></div>";
+       return h;
+     }
+
+     function ff(label,id,type,opts,v){
+       var input = type==="select"
+         ? "<select id='"+id+"'>"+optHtml(opts,v||"")+"</select>"
+         : "<input id='"+id+"' value='"+esc(v||"")+"'>";
+       return "<div class='form-field'><label>"+label+"</label>"+input+"</div>";
+     }
+
+     /* Drafter ↔ Receiver mutual exclusion */
+     window.syncDraftRecv=function(){
+       var drafters=[];
+       document.querySelectorAll("input[name='sub-drafter']:checked").forEach(function(b){drafters.push(b.value);});
+       document.querySelectorAll("input[name='sub-receiver']").forEach(function(b){
+         var isDrafter=drafters.indexOf(b.value)>=0;
+         b.disabled=isDrafter;
+         if(isDrafter) b.checked=false;
+         var lbl=document.getElementById("rlab-"+b.value);
+         if(lbl) lbl.className="unit-chk"+(isDrafter?" unit-disabled":"");
+       });
+     };
+
+     /* =========================================================
+        SUBMIT
+        ┌─────────────────────────────────────────────────────┐
+        │ NEW submission:                                     │
+        │   upload file → MERGE metadata on new item         │
+        │                                                     │
+        │ RESUBMIT without new file:                          │
+        │   MERGE metadata only on same row (oldId)           │
+        │   file unchanged                                    │
+        │                                                     │
+        │ RESUBMIT with new file:                             │
+        │   upload file (overwrite=true replaces old file)    │
+        │   MERGE metadata on SAME row (oldId)                │
+        │   DELETE the duplicate new row created by upload    │
+        └─────────────────────────────────────────────────────┘
+     ========================================================= */
+     window.subSubmit=function(mode,oldId){
+       var file=(document.getElementById("sub-f-file")||{files:[]}).files[0];
+
+       if(mode!=="resubmit"&&!file){
+         msgEl("sub-msg","error","Please select a .docx, .doc, .xlsx or .xls file."); return;
+       }
+       if(file){
+         var ext=file.name.toLowerCase();
+         if(!ext.endsWith(".docx")&&!ext.endsWith(".doc")&&!ext.endsWith(".xlsx")&&!ext.endsWith(".xls")){
+           msgEl("sub-msg","error","Only .docx , .doc, .xlsx and .xls files are allowed."); return;
+         }
+       }
+
+       var data={
+         reportName:    val("sub-f-name"),
+         abbreviation:  val("sub-f-abbr"),
+         type:          sel("sub-f-type"),
+         reference:     val("sub-f-ref"),
+         owner:         sel("sub-f-owner"),
+         direction:     sel("sub-f-dir"),
+         responses:     sel("sub-f-resp"),
+         auth:          sel("sub-f-auth"),
+         draftDeadline: val("sub-f-ddl"),
+         fwdSuspense:   val("sub-f-susp"),
+         method:        sel("sub-f-meth"),
+         area:          sel("sub-f-area"),
+         security:      sel("sub-f-sec"),
+         drafter:       getCheckedValues("sub-drafter"),
+         receiver:      getCheckedValues("sub-receiver")
+       };
+
+       if(!data.reportName)  { msgEl("sub-msg","error","Report Name is required."); return; }
+       if(!data.abbreviation){ msgEl("sub-msg","error","Abbreviation is required."); return; }
+       if(!data.owner)       { msgEl("sub-msg","error","Template Owner is required."); return; }
+       if(!data.type)        { msgEl("sub-msg","error","Type of Report is required."); return; }
+       if(!data.drafter)     { msgEl("sub-msg","error","At least one Drafter is required."); return; }
+       if(!data.receiver)    { msgEl("sub-msg","error","At least one Receiver is required."); return; }
+
+       /* Build metadata payload */
+       var p={Title:data.reportName};
+       p[F.reportName]=data.reportName;
+       p[F.abbreviation]=data.abbreviation;
+       p[F.type]=data.type;
+       p[F.reference]=data.reference;
+       p[F.owner]=data.owner;
+       p[F.direction]=data.direction;
+       p[F.responses]=data.responses;
+       p[F.auth]=data.auth;
+       p[F.draftDeadline]=data.draftDeadline;
+       p[F.fwdSuspense]=data.fwdSuspense;
+       p[F.method]=data.method;
+       p[F.area]=data.area;
+       p[F.security]=data.security;
+       p[F.drafter]=data.drafter;
+       p[F.receiver]=data.receiver;
+       p[F.status]=S_PENDING;
+       p[F.comments]="";
+       /* New template starts at 1.0; a resubmission advances the version it replaces. */
+       var prevItem=(mode==="resubmit"&&oldId)?items.find(function(x){return x.Id===oldId;}):null;
+       p[F.version]=prevItem?nextVersion(prevItem[F.version]):"1.0";
+       p[F.isCurrent]=true;
+
+       /* ── CASE 1: RESUBMIT, no new file ── */
+       if(mode==="resubmit" && oldId && !file){
+         msgEl("sub-msg","info","Updating template...");
+         apiMerge(web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items("+oldId+")",p,entityType)
+           .then(function(){ msgEl("sub-msg","success","&#10004; Template updated."); return load(); })
+           .then(function(){ setTimeout(function(){ subClose(); render(); },1400); })
+           .catch(function(err){ msgEl("sub-msg","error","Update failed."); console.error("[RRT]",err); });
+         return;
+       }
+
+       /* ── CASE 2: NEW submission or RESUBMIT with new file ── */
+       msgEl("sub-msg","info","Uploading file...");
+
+       /*
+        * Filename = OriginalName_Branch.docx
+        * overwrite=true ensures:
+        *   - same Branch replacing same template → overwrites in place (no conflict)
+        *   - different Branch submitting same report name → different file (_G2 vs _G3)
+        */
+       var filename = makeFilename(file, data.owner);
+
+       uploadFile(file, filename)
+         .then(getFileItem)
+         .then(function(itemData){
+           msgEl("sub-msg","info","Saving metadata...");
+
+           if(mode==="resubmit" && oldId){
+             /*
+              * Resubmit with new file:
+              * SharePoint Document Library ties each row to its file.
+              * We cannot change the file of an existing row via MERGE.
+              * Correct approach:
+              * 1. MERGE metadata on the NEW row (has the new file)
+              * 2. DELETE the OLD row (file automatically cleaned up)
+              */
+             return apiMerge(itemData.d.__metadata.uri,p,entityType)
+               .then(function(){
+                 return apiDel(web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items("+oldId+")");
+               });
+           }
+
+           /* New submission: MERGE on the newly uploaded item */
+           return apiMerge(itemData.d.__metadata.uri,p,entityType);
+         })
+         .then(function(){ msgEl("sub-msg","success","&#10004; Template submitted successfully."); return load(); })
+         .then(function(){ setTimeout(function(){ subClose(); render(); },1400); })
+         .catch(function(err){ msgEl("sub-msg","error","Submission failed."); console.error("[RRT]",err); });
+     };
+
+     /* =========================================================
+        STYLES
+     ========================================================= */
+     function getStyles(){
+       return "<style>"+
+       "#hqp-rrt-submit-webpart{font-family:'Segoe UI', Arial, sans-serif;color:#1d3557;}"+
+       "#hqp-rrt-submit-webpart .sub-title{font-size:14px;font-weight:700;border-left:4px solid #4ea8de;padding-left:10px;margin-bottom:14px;color:#1d3557;}"+
+       "#hqp-rrt-submit-webpart .sub-card{background:#fff;padding:20px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 4px 14px rgba(0,0,0,.07);}"+
+       "#hqp-rrt-submit-webpart .sub-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px;}"+
+       "#hqp-rrt-submit-webpart .sub-filter-group{display:flex;flex-direction:column;gap:3px;}"+
+       "#hqp-rrt-submit-webpart .sub-filter-label{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.4px;}"+
+       "#hqp-rrt-submit-webpart .sub-filter,#hqp-rrt-submit-webpart .sub-search{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;font-size:12px;min-width:120px;}"+
+       "#hqp-rrt-submit-webpart .sub-count{font-size:12px;color:#64748b;margin-bottom:10px;}"+
+       "#hqp-rrt-submit-webpart .sub-table-wrap{overflow:auto;max-height:480px;border:1px solid #e5e7eb;border-radius:6px;}"+
+       "#hqp-rrt-submit-webpart .sub-table{width:100%;border-collapse:collapse;font-size:12px;}"+
+       "#hqp-rrt-submit-webpart .sub-table thead tr th{position:sticky;top:0;z-index:2;background:#f8fafc;color:#334155;font-weight:700;font-size:11px;text-transform:uppercase;padding:9px 10px;border-bottom:2px solid #e5e7eb;text-align:left;white-space:nowrap;}"+
+       "#hqp-rrt-submit-webpart .sub-table td{padding:9px 10px;border-bottom:1px solid #f1f5f9;vertical-align:middle;}"+
+       "#hqp-rrt-submit-webpart .sub-table tbody tr:hover{background:#f8fafc;}"+
+       "#hqp-rrt-submit-webpart .status-badge{color:#fff;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;display:inline-block;}"+
+       "#hqp-rrt-submit-webpart .comment-cell{color:#991b1b;font-size:12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}"+
+       "#hqp-rrt-submit-webpart .type-badge,#hqp-rrt-submit-webpart .dir-badge{border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;display:inline-block;white-space:nowrap;}"+
+       "#hqp-rrt-submit-webpart .t-routine{background:#dbeafe;color:#1e40af;}"+
+       "#hqp-rrt-submit-webpart .t-event-driven-asap{background:#fee2e2;color:#991b1b;}"+
+       "#hqp-rrt-submit-webpart .t-daily{background:#dcfce7;color:#166534;}"+
+       "#hqp-rrt-submit-webpart .t-weekly{background:#ede9fe;color:#6d28d9;}"+
+       "#hqp-rrt-submit-webpart .t-on-order{background:#fef3c7;color:#92400e;}"+
+       "#hqp-rrt-submit-webpart .dir-in{background:#e0f2fe;color:#0369a1;}"+
+       "#hqp-rrt-submit-webpart .dir-out{background:#fce7f3;color:#9d174d;}"+
+       "#hqp-rrt-submit-webpart .link{color:#2d78b7;cursor:pointer;font-weight:600;text-decoration:none;font-size:12px;}"+
+       "#hqp-rrt-submit-webpart .btn-primary{border:0;background:#1d3557;color:#fff;border-radius:7px;padding:8px 14px;cursor:pointer;font-size:13px;font-weight:600;}"+
+       "#hqp-rrt-submit-webpart .btn-primary:hover{background:#274a75;}"+
+       "#sub-modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:99999;padding:24px 16px;overflow-y:auto;}"+
+       "#sub-modal .sub-mbox{background:#fff;width:min(1000px,96vw);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);}"+
+       "#sub-modal .sub-mhead{background:#1d3557;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-radius:8px 8px 0 0;}"+
+       "#sub-modal .sub-mtitle{font-size:17px;font-weight:700;}"+
+       "#sub-modal .sub-mclose{border:0;background:#2d4b73;color:#fff;border-radius:6px;padding:6px 11px;cursor:pointer;font-weight:700;}"+
+       "#sub-modal .sub-mbody{padding:18px;}"+
+       "#sub-modal .form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:12px;}"+
+       "#sub-modal .form-field{display:flex;flex-direction:column;gap:4px;margin-bottom:8px;}"+
+       "#sub-modal label{font-size:11px;font-weight:700;color:#334155;text-transform:uppercase;}"+
+       "#sub-modal input:not([type=checkbox]):not([type=file]),#sub-modal select{border:1px solid #cbd5e1;border-radius:6px;padding:7px;font-size:13px;width:100%;box-sizing:border-box;font-family:'Segoe UI', Arial, sans-serif;}"+
+       "#sub-modal input[type=file]{padding:4px;font-size:12px;width:100%;}"+
+       "#sub-modal .dr-wrap{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;}"+
+       "@media(max-width:680px){#sub-modal .dr-wrap{grid-template-columns:1fr;}}"+
+       "#sub-modal .dr-panel{border:1px solid #e5e7eb;border-radius:7px;overflow:hidden;}"+
+       "#sub-modal .dr-panel-title{background:#1d3557;color:#fff;font-size:12px;font-weight:700;padding:8px 12px;text-transform:uppercase;letter-spacing:.4px;}"+
+       "#sub-modal .dr-note{font-size:11px;color:#64748b;padding:6px 12px;background:#f8fafc;border-bottom:1px solid #e5e7eb;}"+
+       "#sub-modal .unit-list{max-height:260px;overflow-y:auto;padding:8px 10px;display:flex;flex-direction:column;gap:2px;}"+
+       "#sub-modal .unit-group-title{font-size:10px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.5px;padding:6px 0 3px;border-bottom:1px solid #e5e7eb;margin-bottom:4px;margin-top:6px;}"+
+       "#sub-modal .unit-chk{font-size:12px;display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;cursor:pointer;}"+
+       "#sub-modal .unit-chk:hover{background:#f0f4ff;}"+
+       "#sub-modal .unit-disabled{opacity:.4;cursor:not-allowed;}"+
+       "#sub-modal .form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}"+
+       "#sub-modal .btn-cancel{border:0;background:#e5e7eb;color:#111827;border-radius:7px;padding:9px 16px;font-weight:600;cursor:pointer;}"+
+       "#sub-modal .rejected-banner{background:#fff1f2;border:1px solid #fecaca;color:#991b1b;padding:12px;border-radius:7px;margin-bottom:14px;font-size:12px;line-height:1.5;}"+
+       "#hqp-rrt-submit-webpart a:focus-visible,#hqp-rrt-submit-webpart button:focus-visible,#hqp-rrt-submit-webpart input:focus-visible,#hqp-rrt-submit-webpart select:focus-visible,#hqp-rrt-submit-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}</style>";
+     }
+
+     function buildModal(){
+       return "<div id='sub-modal'><div class='sub-mbox'>"+
+         "<div class='sub-mhead'>"+
+         "<div id='sub-modal-title' class='sub-mtitle'></div>"+
+         "<button type='button' class='sub-mclose' onclick='subClose()'>&#x2715; Close</button>"+
+         "</div><div id='sub-modal-body' class='sub-mbody'></div></div></div>";
+     }
+
+     /* =========================================================
+        BOOT
+     ========================================================= */
+     function init(){
+       container.innerHTML="<div style='font-family:Segoe UI, Arial, sans-serif;padding:14px;color:#64748b;'>&#9203; Loading submission portal...</div>";
+       getEntityType().then(load).then(render).catch(function(err){
+         container.innerHTML="<div style='font-family:Segoe UI, Arial, sans-serif;color:#b91c1c;background:#fff1f2;border:1px solid #fecaca;padding:14px;border-radius:8px;'><b>&#9888; Submission portal failed.</b><br><pre style='font-size:11px;white-space:pre-wrap;'>"+esc(String(err))+"</pre></div>";
+       });
+     }
+     init();
+
+     })();
+     </script>

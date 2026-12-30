@@ -1,0 +1,551 @@
+<div id="hqp-common-services-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-common-services-webpart");
+  if (!container) return;
+
+  /* ======================================================
+     STRUCTURE
+     card type:
+       "expand" = opens nested items
+       "link"   = direct link
+
+     item type inside card:
+       "link"   = direct link
+       "expand" = opens sub-categories
+  ====================================================== */
+  var servicesData = [
+    {
+      type: "expand",
+      title: "Operational Support",
+      desc: "Reporting, RFIs, alerts and lessons learned support services.",
+      items: [
+        {
+          type: "link",
+          title: "Orders",
+          url: "/your-site/orders/SitePages/Home.aspx"
+        },
+        {
+          type: "link",
+          title: "Report and Returns",
+          url: "/your-site/SitePages/Reports%20and%20Returns.aspx"
+        },
+        {
+          type: "link",
+          title: "RFI",
+          url: "/your-site/J2/RFI/SitePages/Home.aspx"
+        },
+        {
+          type: "link",
+          title: "Alert System",
+          url: "/your-site/SitePages/Alert%20System.aspx"
+        },
+        {
+          type: "link",
+          title: "Lessons Learned",
+          url: "/your-site/OBSERVATION_ONLINE_LL-LI/SitePages/EXERCISE%20OBSERVATION%20ONLINE%20(LI%20-%20LL).aspx"
+        }
+      ]
+    },
+{
+      type: "expand",
+      title: "Communication & Collaboration",
+      desc: "Communication tools, collaboration spaces, communities and branch-related material.",
+      items: [
+
+                   {
+          type: "expand",
+          title: "Phone Registry",
+          links: [
+            { title: "Phone Registry", url: "/your-site/personnel_registry/SitePages/Home.aspx" },
+            { title: "Phone Directory", url: "/your-site/personnel_registry/SitePages/Phone%20Directory.aspx" },
+            { title: "Personnel Submission", url: "/your-site/personnel_registry/SitePages/Personnel%20Submission.aspx" },
+
+          ]
+        },
+        {
+          type: "expand",
+          title: "Boards and Meetings",
+          links: [
+            { title: "Working Groups", url: "/your-site/SitePages/MDWG.aspx" },
+          /*  { title: "Coordination Boards", url: "#" }, */
+          /*  { title: "Conferences", url: "#" }, */
+          /*  { title: "Meeting Schedule", url: "#" } */
+          ]
+        },
+        {
+          type: "link",
+          title: "COIs Link",
+          url: "/your-site/IKM_CORNER/USEFULL_LINKS/_layouts/15/start.aspx#/"
+        },
+      ]
+    },
+    {
+      type: "expand",
+      title: "Information & Document Services",
+      desc: "Shared information services, document access and account-related resources.",
+      items: [
+        {
+          type: "link",
+          title: "Document Library",
+          url: "/your-site/SitePages/DOCUMENT%20CENTER.aspx"
+        },
+        {
+          type: "link",
+          title: "IKM Corner",
+          url: "/your-site/ikmsection/ikm_corner/SitePages/Home.aspx"
+        },
+      ]
+    },
+    {
+      type: "expand",
+      title: "Technical & Utility Services",
+      desc: "Support tools, utilities and technical service access.",
+      items: [
+        {
+          type: "link",
+          title: "Coordinates Converter",
+          url: "/your-site/SitePages/IKM%20Home%20Page.aspx"
+        },
+        {
+          type: "link",
+          title: "CIS Ticket Center",
+          url: "https://cis-tickets.example.org/Requests/SitePages/Home.aspx"
+        }
+      ]
+    }
+  ];
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function renderCardItems(items, cardIndex) {
+    return items.map(function(item, itemIndex) {
+      if (item.type === "link") {
+        return `
+          <a class="hqp-sub-link hqp-sub-link-dark" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">
+            <span>${escapeHtml(item.title)}</span>
+            <span class="hqp-sub-link-arrow">&#8250;</span>
+          </a>
+        `;
+      }
+
+      return `
+        <div class="hqp-group-wrap">
+          <button type="button" class="hqp-group-btn" data-group-target="hqp-group-${cardIndex}-${itemIndex}">
+            <span class="hqp-group-btn-text">${escapeHtml(item.title)}</span>
+            <span class="hqp-group-btn-arrow">&#9662;</span>
+          </button>
+
+          <div class="hqp-group-panel" id="hqp-group-${cardIndex}-${itemIndex}">
+            <div class="hqp-sub-links">
+              ${item.links.map(function(link) {
+                return `
+                  <a class="hqp-sub-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">
+                    <span>${escapeHtml(link.title)}</span>
+                    <span class="hqp-sub-link-arrow">&#8250;</span>
+                  </a>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderCards(items) {
+    return items.map(function(item, cardIndex) {
+      if (item.type === "link") {
+        return `
+          <a class="hqp-root-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">
+            <div class="hqp-root-card hqp-direct-card">
+              <div class="hqp-root-card-topline"></div>
+
+              <div class="hqp-root-card-body">
+                <h4 class="hqp-root-card-title">${escapeHtml(item.title)}</h4>
+                <p class="hqp-root-card-desc">${escapeHtml(item.desc)}</p>
+              </div>
+
+              <div class="hqp-root-card-footer">
+                <span class="hqp-root-card-action">Open Section</span>
+                <span class="hqp-root-card-arrow">&#8250;</span>
+              </div>
+            </div>
+          </a>
+        `;
+      }
+
+      return `
+        <div class="hqp-expandable-wrap">
+          <button type="button" class="hqp-root-link hqp-expand-btn" data-target="hqp-common-expand-${cardIndex}">
+            <div class="hqp-root-card">
+              <div class="hqp-root-card-topline"></div>
+
+              <div class="hqp-root-card-body">
+                <h4 class="hqp-root-card-title">${escapeHtml(item.title)}</h4>
+                <p class="hqp-root-card-desc">${escapeHtml(item.desc)}</p>
+              </div>
+
+              <div class="hqp-root-card-footer">
+                <span class="hqp-root-card-action">Open Services</span>
+                <span class="hqp-root-card-arrow hqp-expand-arrow">&#9662;</span>
+              </div>
+            </div>
+          </button>
+
+          <div class="hqp-expand-panel" id="hqp-common-expand-${cardIndex}">
+            <div class="hqp-group-list">
+              ${renderCardItems(item.items, cardIndex)}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  container.innerHTML = `
+    <style>
+      #hqp-common-services-webpart,
+      #hqp-common-services-webpart * {
+        box-sizing: border-box;
+        font-family:"Segoe UI", Arial, sans-serif;
+      }
+
+      #hqp-common-services-webpart {
+        width: 100%;
+      }
+
+      #hqp-common-services-webpart .hqp-root-shell {
+        background: #fff;
+        padding: 28px;
+        border-radius: 10px;
+        border-top: 4px solid #1d3557;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+      }
+
+      #hqp-common-services-webpart .hqp-section-title {
+        font-size: 14px;
+        font-weight: 700;
+        margin: 0 0 18px 0;
+        border-left: 4px solid #4ea8de;
+        padding-left: 10px;
+        color: #1d3557;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+
+      #hqp-common-services-webpart .hqp-root-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 18px;
+        align-items: start;
+      }
+
+      #hqp-common-services-webpart .hqp-root-link {
+        display: block;
+        text-decoration: none;
+        color: inherit;
+      }
+
+      #hqp-common-services-webpart .hqp-expand-btn {
+        width: 100%;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin: 0;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      #hqp-common-services-webpart .hqp-expandable-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      #hqp-common-services-webpart .hqp-root-card {
+        position: relative;
+        min-height: 195px;
+        border-radius: 10px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+        border: 1px solid #d9e1ea;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
+        transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      #hqp-common-services-webpart .hqp-root-link:hover .hqp-root-card,
+      #hqp-common-services-webpart .hqp-expand-btn:hover .hqp-root-card {
+        transform: translateY(-5px);
+        box-shadow: 0 14px 28px rgba(0, 0, 0, 0.10);
+        border-color: #b8c9d8;
+      }
+
+      #hqp-common-services-webpart .hqp-root-card-topline {
+        height: 5px;
+        background: linear-gradient(90deg, #4ea8de 0%, #1d3557 100%);
+      }
+
+      #hqp-common-services-webpart .hqp-root-card-body {
+        padding: 22px 22px 16px 22px;
+      }
+
+      #hqp-common-services-webpart .hqp-root-card-title {
+        margin: 0 0 12px 0;
+        font-size: 24px;
+        font-weight: 700;
+        color: #1d3557;
+        line-height: 1.2;
+      }
+
+      #hqp-common-services-webpart .hqp-root-card-desc {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.62;
+        color: #4b5563;
+      }
+
+      #hqp-common-services-webpart .hqp-root-card-footer {
+        border-top: 1px solid #e5edf4;
+        padding: 14px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(255,255,255,0.72);
+      }
+
+      #hqp-common-services-webpart .hqp-root-card-action {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+        color: #2d78b7;
+      }
+
+      #hqp-common-services-webpart .hqp-root-card-arrow {
+        font-size: 28px;
+        line-height: 1;
+        color: #7b94ad;
+        transition: transform 0.22s ease, color 0.22s ease;
+      }
+
+      #hqp-common-services-webpart .hqp-expand-btn.active .hqp-expand-arrow {
+        transform: rotate(180deg);
+        color: #1d3557;
+      }
+
+      #hqp-common-services-webpart .hqp-expand-panel {
+        display: none;
+        background: #f8fafc;
+        border: 1px solid #d9e1ea;
+        border-radius: 10px;
+        padding: 14px;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.7);
+      }
+
+      #hqp-common-services-webpart .hqp-expand-panel.open {
+        display: block;
+      }
+
+      #hqp-common-services-webpart .hqp-group-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      #hqp-common-services-webpart .hqp-group-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      #hqp-common-services-webpart .hqp-group-btn {
+        width: 100%;
+        border: none;
+        background: #1d3557;
+        color: #fff;
+        border-radius: 6px;
+        padding: 12px 14px;
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 13px;
+        font-weight: 700;
+        transition: background 0.2s ease;
+      }
+
+      #hqp-common-services-webpart .hqp-group-btn:hover {
+        background: #274c77;
+      }
+
+      #hqp-common-services-webpart .hqp-group-btn.active .hqp-group-btn-arrow {
+        transform: rotate(180deg);
+      }
+
+      #hqp-common-services-webpart .hqp-group-btn-arrow {
+        font-size: 18px;
+        line-height: 1;
+        transition: transform 0.2s ease;
+      }
+
+      #hqp-common-services-webpart .hqp-group-panel {
+        display: none;
+        padding: 2px 0 0 0;
+      }
+
+      #hqp-common-services-webpart .hqp-group-panel.open {
+        display: block;
+      }
+
+      #hqp-common-services-webpart .hqp-sub-links {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      #hqp-common-services-webpart .hqp-sub-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: #e8f0f7;
+        color: #1d3557;
+        text-decoration: none;
+        border-radius: 6px;
+        padding: 11px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        border: 1px solid #d3e0eb;
+        transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+      }
+
+      #hqp-common-services-webpart .hqp-sub-link:hover {
+        background: #dbe9f5;
+        border-color: #bfd3e4;
+        transform: translateX(4px);
+      }
+
+      #hqp-common-services-webpart .hqp-sub-link-dark {
+        background: #1d3557;
+        color: #fff;
+        border: none;
+      }
+
+      #hqp-common-services-webpart .hqp-sub-link-dark:hover {
+        background: #274c77;
+        border: none;
+      }
+
+      #hqp-common-services-webpart .hqp-sub-link-arrow {
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      @media (max-width: 980px) {
+        #hqp-common-services-webpart .hqp-root-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 680px) {
+        #hqp-common-services-webpart .hqp-root-shell {
+          padding: 18px;
+        }
+
+        #hqp-common-services-webpart .hqp-root-card {
+          min-height: 175px;
+        }
+
+        #hqp-common-services-webpart .hqp-root-card-title {
+          font-size: 21px;
+        }
+      }
+
+      #hqp-common-services-webpart a:focus-visible,
+      #hqp-common-services-webpart button:focus-visible,
+      #hqp-common-services-webpart input:focus-visible,
+      #hqp-common-services-webpart select:focus-visible,
+      #hqp-common-services-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+    <div class="hqp-root-shell">
+      <h3 class="hqp-section-title">Common Services</h3>
+
+      <div class="hqp-root-grid">
+        ${renderCards(servicesData)}
+      </div>
+    </div>
+  `;
+
+  var expandButtons = container.querySelectorAll(".hqp-expand-btn");
+  expandButtons.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      var targetId = btn.getAttribute("data-target");
+      var panel = container.querySelector("#" + targetId);
+      if (!panel) return;
+
+      var isOpen = panel.classList.contains("open");
+
+      expandButtons.forEach(function(otherBtn) {
+        otherBtn.classList.remove("active");
+      });
+
+      var allPanels = container.querySelectorAll(".hqp-expand-panel");
+      allPanels.forEach(function(otherPanel) {
+        otherPanel.classList.remove("open");
+      });
+
+      if (!isOpen) {
+        panel.classList.add("open");
+        btn.classList.add("active");
+      }
+    });
+  });
+
+  var groupButtons = container.querySelectorAll(".hqp-group-btn");
+  groupButtons.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      var targetId = btn.getAttribute("data-group-target");
+      var panel = container.querySelector("#" + targetId);
+      if (!panel) return;
+
+      var parentExpandPanel = btn.closest(".hqp-expand-panel");
+      if (!parentExpandPanel) return;
+
+      var siblingButtons = parentExpandPanel.querySelectorAll(".hqp-group-btn");
+      var siblingPanels = parentExpandPanel.querySelectorAll(".hqp-group-panel");
+      var isOpen = panel.classList.contains("open");
+
+      siblingButtons.forEach(function(otherBtn) {
+        otherBtn.classList.remove("active");
+      });
+
+      siblingPanels.forEach(function(otherPanel) {
+        otherPanel.classList.remove("open");
+      });
+
+      if (!isOpen) {
+        btn.classList.add("active");
+        panel.classList.add("open");
+      }
+    });
+  });
+})();
+</script>

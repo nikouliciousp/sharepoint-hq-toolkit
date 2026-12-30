@@ -1,0 +1,1399 @@
+<div id="hqp-orders-submit-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-orders-submit-webpart");
+  if (!container) return;
+
+  /* ── notify(text, type) ──────────────────────────────────────────────────
+     The page's own message box, used instead of the browser's alert(). Built
+     from DOM nodes with inline styles so it needs no stylesheet of its own and
+     cannot collide with the host page. Closes on OK or Escape.
+     type: "info" (default) | "success" | "warn" | "error"                     */
+  function notify(text, type) {
+    var kind   = type || "info";
+    var colour = { info: "#1d3557", success: "#166534", warn: "#b45309", error: "#b91c1c" };
+    var title  = { info: "Notice", success: "Done",
+                   warn: "Check this first", error: "Something went wrong" };
+    var c = colour[kind] || colour.info;
+
+    var existing = document.getElementById("hqp-notify-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var ov = document.createElement("div");
+    ov.id = "hqp-notify-overlay";
+    ov.setAttribute("role", "alertdialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;" +
+      "align-items:center;justify-content:center;z-index:99999;padding:20px;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#fff;width:min(560px,96vw);border-radius:8px;overflow:hidden;" +
+      "box-shadow:0 24px 64px rgba(0,0,0,.3);font-family:'Segoe UI', Arial, sans-serif;";
+
+    var head = document.createElement("div");
+    head.textContent = title[kind] || title.info;
+    head.style.cssText = "background:" + c + ";color:#fff;padding:13px 17px;font-size:15px;font-weight:700;";
+
+    var body = document.createElement("div");
+    body.textContent = String(text);
+    body.style.cssText =
+      "padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;padding:0 20px 18px;";
+
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.style.cssText =
+      "border:0;background:" + c + ";color:#fff;border-radius:7px;padding:8px 18px;" +
+      "cursor:pointer;font-size:13px;font-weight:600;";
+    ok.onfocus = function () { ok.style.outline = "2px solid #4ea8de"; ok.style.outlineOffset = "2px"; };
+    ok.onblur  = function () { ok.style.outline = "none"; };
+
+    function closeNotify() {
+      document.removeEventListener("keydown", onNotifyKey);
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function onNotifyKey(e) { if (e.key === "Escape" || e.keyCode === 27) closeNotify(); }
+    ok.onclick = closeNotify;
+    document.addEventListener("keydown", onNotifyKey);
+
+    actions.appendChild(ok);
+    box.appendChild(head); box.appendChild(body); box.appendChild(actions);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+  var LIBRARY_TITLE = "Orders Library";
+  var REGISTER_LIST_TITLE = "Orders Register";
+  var SEQUENCE_LIST_TITLE = "Orders Sequence Control";
+  var MANAGER_EMAIL = "manager@cis.example-net.local";
+
+  var REFERENCE_LIST_TITLE = "Orders Reference Data";
+
+  /* ----------------------------------------------------------------------
+     Option values are held in the SharePoint list named above, so the
+     owning section can maintain them without editing this file.
+     One row per value:  Category | Value | SortOrder | IsActive
+     The arrays below are only a fallback, used if that list cannot be read.
+     ---------------------------------------------------------------------- */
+  var FALLBACK_OPTIONS = {
+    OrderType:      ["OTHER"],
+    Direction:      ["OUTGOING", "INCOMING"],
+    DrafterOut:     [],
+    DrafterIn:      [],
+    Receiver:       [],
+    Classification: ["UNCLASSIFIED"]
+  };
+
+  var options = {
+    OrderType: [], Direction: [], DrafterOut: [],
+    DrafterIn: [], Receiver: [], Classification: []
+  };
+  var referenceLoadFailed = false;
+
+  function loadReferenceData() {
+    return new Promise(function (resolve) {
+      var url = getWebUrl() +
+        "/_api/web/lists/getbytitle('" + encodeURIComponent(REFERENCE_LIST_TITLE).replace(/'/g, "%27") + "')" +
+        "/items?$select=Category,Value,SortOrder&$filter=IsActive eq 1" +
+        "&$orderby=Category,SortOrder&$top=500";
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var rows = JSON.parse(xhr.responseText).d.results || [];
+            rows.forEach(function (r) {
+              var cat = safeText(r.Category);
+              if (options.hasOwnProperty(cat)) options[cat].push(safeText(r.Value));
+            });
+          } catch (e) { referenceLoadFailed = true; }
+        } else {
+          referenceLoadFailed = true;
+        }
+        Object.keys(options).forEach(function (k) {
+          if (!options[k].length) {
+            options[k] = FALLBACK_OPTIONS[k].slice();
+            if (FALLBACK_OPTIONS[k].length) referenceLoadFailed = true;
+          }
+        });
+        resolve();
+      };
+      xhr.onerror = function () {
+        referenceLoadFailed = true;
+        Object.keys(options).forEach(function (k) { options[k] = FALLBACK_OPTIONS[k].slice(); });
+        resolve();
+      };
+      xhr.send();
+    });
+  }
+
+  var currentEditItemId = null;
+  var registerListItemType = "";
+  var libraryListItemType = "";
+  var allRejectedItems = [];
+  var reservedOrderNumber = "";
+
+  var currentUser = {
+    login: "",
+    email: "",
+    displayName: "",
+    firstName: "",
+    lastName: "",
+    fullName: ""
+  };
+
+  function getWebUrl() {
+    return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || location.origin;
+  }
+
+  function getWebServerRelativeUrl() {
+    return (window._spPageContextInfo && _spPageContextInfo.webServerRelativeUrl) || "";
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function safeText(v) {
+    return String(v == null ? "" : v).trim();
+  }
+
+  function formatDate(value) {
+    if (!value) return "";
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return value;
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function formatRunningNumber(n) {
+    n = parseInt(n, 10) || 0;
+    if (n < 10) return "00" + n;
+    if (n < 100) return "0" + n;
+    return String(n);
+  }
+
+  function renderOptions(values, placeholder) {
+    var html = '<option value="">' + escapeHtml(placeholder) + '</option>';
+    for (var i = 0; i < values.length; i++) {
+      html += '<option value="' + escapeHtml(values[i]) + '">' + escapeHtml(values[i]) + '</option>';
+    }
+    return html;
+  }
+
+  function toTitleCaseName(value) {
+    var v = safeText(value).toLowerCase();
+    if (!v) return "";
+    return v.charAt(0).toUpperCase() + v.slice(1);
+  }
+
+  function toUpperLastName(value) {
+    return safeText(value).toUpperCase();
+  }
+
+  function parseDisplayName(displayName) {
+    var clean = safeText(displayName).replace(/\s+/g, " ");
+    if (!clean) {
+      return { firstName: "", lastName: "", fullName: "" };
+    }
+
+    clean = clean.split(",")[0].trim();
+    var parts = clean.split(" ").filter(Boolean);
+
+    if (parts.length >= 2) {
+      var firstName = toTitleCaseName(parts[parts.length - 1]);
+      var lastName = toUpperLastName(parts[parts.length - 2]);
+      return {
+        firstName: firstName,
+        lastName: lastName,
+        fullName: safeText(lastName + " " + firstName)
+      };
+    }
+
+    return {
+      firstName: toTitleCaseName(clean),
+      lastName: "",
+      fullName: toTitleCaseName(clean)
+    };
+  }
+
+  function getFriendlyError(xhr, fallbackMessage) {
+    if (!xhr) return fallbackMessage || "Unknown error.";
+    if (xhr.status === 401 || xhr.status === 403) {
+      return "You do not have sufficient permissions to perform this action.";
+    }
+    if (xhr.status === 404) {
+      return "A required SharePoint list or library was not found.";
+    }
+    if (xhr.status === 412) {
+      return "Sequence conflict detected. Please try reserving the order number again.";
+    }
+    return fallbackMessage || ("Operation failed. HTTP " + xhr.status);
+  }
+
+  function getOpenFileUrl(fileUrl) {
+    if (!fileUrl) return "#";
+    return fileUrl + (fileUrl.indexOf("?") > -1 ? "&" : "?") + "web=1";
+  }
+
+  function buildSubmissionId() {
+    var d = new Date();
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return "ORDSUB-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + d.getTime();
+  }
+
+  function getDigest() {
+    return new Promise(function (resolve, reject) {
+      var el = document.getElementById("__REQUESTDIGEST");
+      if (el && el.value) {
+        resolve(el.value);
+        return;
+      }
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", getWebUrl() + "/_api/contextinfo", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.GetContextWebInformation.FormDigestValue);
+          } catch (e) {
+            reject("Failed to parse request digest.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to get request digest."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while getting request digest.");
+      };
+      xhr.send();
+    });
+  }
+
+  function getCurrentUserProfile() {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", getWebUrl() + "/_api/web/currentuser?$select=Id,Title,Email,LoginName", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            var u = data.d || {};
+            var parsed = parseDisplayName(u.Title || "");
+            currentUser = {
+              login: safeText(u.LoginName),
+              email: safeText(u.Email),
+              displayName: safeText(u.Title),
+              firstName: parsed.firstName,
+              lastName: parsed.lastName,
+              fullName: parsed.fullName || safeText(u.Title)
+            };
+            resolve(currentUser);
+          } catch (e) {
+            reject("Failed to parse current user profile.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load current user profile."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while loading current user profile.");
+      };
+      xhr.send();
+    });
+  }
+
+  function getListItemType(listTitle) {
+    return new Promise(function (resolve, reject) {
+      var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(listTitle).replace(/'/g, "%27") + "')?$select=ListItemEntityTypeFullName";
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.ListItemEntityTypeFullName);
+          } catch (e) {
+            reject("Failed to parse list item type.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load list item type."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while loading list item type.");
+      };
+      xhr.send();
+    });
+  }
+
+  function getLibraryRootServerRelativeUrl() {
+    return getWebServerRelativeUrl().replace(/\/$/, "") + "/" + LIBRARY_TITLE;
+  }
+
+  function getSubmissionFolderServerRelativeUrl(submissionId) {
+    return getLibraryRootServerRelativeUrl() + "/" + submissionId;
+  }
+
+  function fileToArrayBuffer(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function (e) { resolve(e.target.result); };
+      reader.onerror = function () { reject("Failed to read file."); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function validateFile(file) {
+    if (!file) return null;
+    var name = (file.name || "").toLowerCase();
+    var maxSizeMb = 20;
+
+    if (name.slice(-4) !== ".pdf") {
+      return "Only PDF files are allowed.";
+    }
+
+    if (file.size > maxSizeMb * 1024 * 1024) {
+      return "File is too large. Maximum allowed size is 20 MB.";
+    }
+
+    return null;
+  }
+
+  function ensureFolderExists(folderServerRelativeUrl) {
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() + "/_api/web/folders/add('" + folderServerRelativeUrl.replace(/'/g, "''") + "')";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 409) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to create or access order folder."));
+          }
+        };
+
+        xhr.onerror = function () {
+          reject("Network error while creating order folder.");
+        };
+
+        xhr.send();
+      });
+    });
+  }
+
+  function getFileLibraryItem(fileServerRelativeUrl) {
+    return new Promise(function (resolve, reject) {
+      var url = getWebUrl() + "/_api/web/GetFileByServerRelativeUrl('" + fileServerRelativeUrl.replace(/'/g, "''") + "')/ListItemAllFields?$select=Id";
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve({ id: data.d.Id });
+          } catch (e) {
+            reject("Failed to parse library item info.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load library item info."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while loading library item info.");
+      };
+      xhr.send();
+    });
+  }
+
+  function uploadFileToLibrary(file, submissionId) {
+    var originalFileName = file.name || "document.pdf";
+    var folderUrl = getSubmissionFolderServerRelativeUrl(submissionId);
+
+    return ensureFolderExists(folderUrl)
+      .then(function () { return getDigest(); })
+      .then(function (digest) {
+        return fileToArrayBuffer(file).then(function (buffer) {
+          return new Promise(function (resolve, reject) {
+            var uploadUrl = getWebUrl() +
+              "/_api/web/GetFolderByServerRelativeUrl('" + folderUrl.replace(/'/g, "''") + "')" +
+              "/Files/add(url='" + originalFileName.replace(/'/g, "''") + "',overwrite=true)";
+
+            var xhr = new XMLHttpRequest();
+            xhr.open("POST", uploadUrl, true);
+            xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+            xhr.setRequestHeader("X-RequestDigest", digest);
+
+            xhr.onload = function () {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                  var data = JSON.parse(xhr.responseText);
+                  var serverRelativeUrl = data.d.ServerRelativeUrl || (folderUrl + "/" + originalFileName);
+
+                  getFileLibraryItem(serverRelativeUrl).then(function (libInfo) {
+                    resolve({
+                      fileName: originalFileName,
+                      fileUrl: serverRelativeUrl,
+                      libraryItemId: libInfo.id
+                    });
+                  }, reject);
+                } catch (err) {
+                  reject("Failed to parse uploaded file response.");
+                }
+              } else {
+                reject(getFriendlyError(xhr, "Failed to upload PDF file."));
+              }
+            };
+
+            xhr.onerror = function () {
+              reject("Network error during PDF upload.");
+            };
+
+            xhr.send(buffer);
+          });
+        });
+      });
+  }
+
+  function deleteLibraryFile(fileServerRelativeUrl) {
+    if (!fileServerRelativeUrl) return Promise.resolve();
+
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() + "/_api/web/GetFileByServerRelativeUrl('" + fileServerRelativeUrl.replace(/'/g, "''") + "')";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "DELETE");
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204 || xhr.status === 404) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to delete old PDF file."));
+          }
+        };
+
+        xhr.onerror = function () {
+          reject("Network error while deleting old PDF file.");
+        };
+
+        xhr.send();
+      });
+    });
+  }
+
+  function updateLibraryItemMetadata(fileServerRelativeUrl, payload) {
+    return getListItemType(LIBRARY_TITLE).then(function (typeName) {
+      libraryListItemType = typeName;
+      return getDigest();
+    }).then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        payload.__metadata = { type: libraryListItemType };
+
+        var url = getWebUrl() + "/_api/web/GetFileByServerRelativeUrl('" + fileServerRelativeUrl.replace(/'/g, "''") + "')/ListItemAllFields";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to update library metadata."));
+          }
+        };
+        xhr.onerror = function () {
+          reject("Network error while updating library metadata.");
+        };
+        xhr.send(JSON.stringify(payload));
+      });
+    });
+  }
+
+  function createRegisterItem(payload) {
+    return getListItemType(REGISTER_LIST_TITLE).then(function (typeName) {
+      registerListItemType = typeName;
+      return getDigest();
+    }).then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        payload.__metadata = { type: registerListItemType };
+
+        var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(REGISTER_LIST_TITLE).replace(/'/g, "%27") + "')/items";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to create register item."));
+          }
+        };
+        xhr.onerror = function () {
+          reject("Network error during register create.");
+        };
+
+        xhr.send(JSON.stringify(payload));
+      });
+    });
+  }
+
+  function updateRegisterItem(itemId, payload) {
+    return getListItemType(REGISTER_LIST_TITLE).then(function (typeName) {
+      registerListItemType = typeName;
+      return getDigest();
+    }).then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        payload.__metadata = { type: registerListItemType };
+
+        var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(REGISTER_LIST_TITLE).replace(/'/g, "%27") + "')/items(" + itemId + ")";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to update register item."));
+          }
+        };
+        xhr.onerror = function () {
+          reject("Network error during register update.");
+        };
+
+        xhr.send(JSON.stringify(payload));
+      });
+    });
+  }
+
+  function loadActiveSequenceItem() {
+    return new Promise(function (resolve, reject) {
+      var listUrl = getWebUrl() +
+        "/_api/web/lists/getbytitle('" + encodeURIComponent(SEQUENCE_LIST_TITLE).replace(/'/g, "%27") + "')" +
+        "/items?$top=1&$select=Id,Title,SequencePrefix,LastNumber,IsActive&$filter=IsActive eq 'YES'&$orderby=Id desc";
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", listUrl, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            var items = (data.d && data.d.results) ? data.d.results : [];
+
+            if (!items.length) {
+              reject("No active order sequence found. Check Orders Sequence Control and make sure one row has IsActive = YES.");
+              return;
+            }
+
+            var item = items[0];
+
+            var etagUrl = getWebUrl() +
+              "/_api/web/lists/getbytitle('" + encodeURIComponent(SEQUENCE_LIST_TITLE).replace(/'/g, "%27") + "')/items(" + item.Id + ")";
+
+            var xhr2 = new XMLHttpRequest();
+            xhr2.open("GET", etagUrl, true);
+            xhr2.setRequestHeader("Accept", "application/json;odata=verbose");
+
+            xhr2.onload = function () {
+              if (xhr2.status >= 200 && xhr2.status < 300) {
+                var etag = xhr2.getResponseHeader("ETag") || "*";
+                resolve({
+                  item: item,
+                  etag: etag
+                });
+              } else {
+                reject(getFriendlyError(xhr2, "Failed to load sequence item ETag."));
+              }
+            };
+
+            xhr2.onerror = function () {
+              reject("Network error while loading sequence item ETag.");
+            };
+
+            xhr2.send();
+          } catch (e) {
+            reject("Failed to parse sequence control data.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load sequence control."));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while loading sequence control.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function reserveOrderNumber(maxRetries) {
+    maxRetries = typeof maxRetries === "number" ? maxRetries : 5;
+
+    return loadActiveSequenceItem().then(function (seq) {
+      return getListItemType(SEQUENCE_LIST_TITLE).then(function (typeName) {
+        return getDigest().then(function (digest) {
+          return new Promise(function (resolve, reject) {
+            var item = seq.item;
+            var nextNumber = (parseInt(item.LastNumber, 10) || 0) + 1;
+            var orderNumber = safeText(item.SequencePrefix) + "/" + formatRunningNumber(nextNumber);
+
+            var payload = {
+              __metadata: { type: typeName },
+              LastNumber: nextNumber
+            };
+
+            var url = getWebUrl() +
+              "/_api/web/lists/getbytitle('" + encodeURIComponent(SEQUENCE_LIST_TITLE).replace(/'/g, "%27") + "')/items(" + item.Id + ")";
+
+            var xhr = new XMLHttpRequest();
+            xhr.open("POST", url, true);
+            xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+            xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+            xhr.setRequestHeader("X-RequestDigest", digest);
+            xhr.setRequestHeader("IF-MATCH", seq.etag || "*");
+            xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+
+            xhr.onload = function () {
+              if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) {
+                resolve({ orderNumber: orderNumber });
+              } else if (xhr.status === 412 && maxRetries > 0) {
+                resolve(reserveOrderNumber(maxRetries - 1));
+              } else {
+                reject(getFriendlyError(xhr, "Failed to reserve order number."));
+              }
+            };
+
+            xhr.onerror = function () {
+              reject("Network error while reserving order number.");
+            };
+
+            xhr.send(JSON.stringify(payload));
+          });
+        });
+      });
+    }).then(function (result) {
+      if (result && typeof result.then === "function") return result;
+      return result;
+    });
+  }
+
+  function updateUserPreview() {
+    setText("#hqp-orders-drafter-firstname-preview", currentUser.firstName || "-");
+    setText("#hqp-orders-drafter-lastname-preview", currentUser.lastName || "-");
+    setText("#hqp-orders-drafter-fullname-preview", currentUser.fullName || currentUser.displayName || "-");
+    setText("#hqp-orders-drafter-email-preview", currentUser.email || "-");
+    setText("#hqp-orders-submittedby-preview", currentUser.login || "-");
+    setText("#hqp-orders-reserved-number-preview", reservedOrderNumber || "-");
+  }
+
+  function setText(selector, value) {
+    var el = container.querySelector(selector);
+    if (el) el.textContent = value;
+  }
+
+  function getEl(selector) {
+    return container.querySelector(selector);
+  };
+
+  function getDrafterOptionsByDirection(direction) {
+  if (direction === "OUTGOING") return options.DrafterOut;
+  if (direction === "INCOMING") return options.DrafterIn;
+  return options.DrafterOut.concat(options.DrafterIn);
+}
+
+function updateDrafterOptionsByDirection(selectedValue) {
+  var direction = safeText(getEl("#hqp-orders-direction").value);
+  var drafterSelect = getEl("#hqp-orders-branch-control");
+  if (!drafterSelect) return;
+
+  var currentValue = selectedValue || drafterSelect.value;
+  var options = getDrafterOptionsByDirection(direction);
+
+  drafterSelect.innerHTML = renderOptions(options, "Select Drafter");
+
+  if (options.indexOf(currentValue) >= 0) {
+    drafterSelect.value = currentValue;
+  } else {
+    drafterSelect.value = "";
+  }
+}
+
+  function getCheckedValues(name) {
+  var values = [];
+  container.querySelectorAll("input[name='" + name + "']:checked").forEach(function (box) {
+    values.push(box.value);
+  });
+  return values;
+}
+
+function renderCheckboxOptions(values, name, selectedText) {
+  var selected = safeText(selectedText)
+  .split(";")
+    .map(function (x) { return safeText(x); })
+    .filter(Boolean);
+
+  var html = '<div class="hqp-checkbox-list">';
+
+  for (var i = 0; i < values.length; i++) {
+    var value = values[i];
+    var checked = selected.indexOf(value) >= 0 ? " checked" : "";
+
+    html += ''
+      + '<label class="hqp-checkbox-item">'
+      + '<input type="checkbox" name="' + escapeHtml(name) + '" value="' + escapeHtml(value) + '"' + checked + '> '
+      + escapeHtml(value)
+      + '</label>';
+  }
+
+  html += '</div>';
+  return html;
+};
+
+  function loadRejectedMine() {
+    var box = container.querySelector("#hqp-orders-my-rejected-content");
+    if (!box) return;
+
+    if (!currentUser.email) {
+      box.innerHTML = '<div class="hqp-error">Current user e-mail is not available.</div>';
+      return;
+    }
+
+    var emailEscaped = currentUser.email.replace(/'/g, "''");
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" + encodeURIComponent(REGISTER_LIST_TITLE).replace(/'/g, "%27") + "')" +
+      "/items?$top=5000" +
+      "&$select=Id,Title,SubmissionId,OrderNumber,OrderSubject,OrderType,Direction,DrafterFullName,DrafterEmail,Drafter,Receiver,SecurityClassification,OrderDate,DrafterRemarks,FileName,FileUrl,LibraryItemId,SubmittedByLogin,SubmittedAt,SubmissionStatus,ManagerRemarks,DecisionBy,DecisionDate" +
+      "&$filter=SubmissionStatus eq 'REJECTED' and DrafterEmail eq '" + emailEscaped + "'" +
+      "&$orderby=Modified desc";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allRejectedItems = (data.d && data.d.results) ? data.d.results : [];
+          renderRejectedMine();
+        } catch (e) {
+          renderRejectedMineError("Failed to parse rejected orders.");
+        }
+      } else {
+        renderRejectedMineError(getFriendlyError(xhr, "Failed to load rejected orders."));
+      }
+    };
+
+    xhr.onerror = function () {
+      renderRejectedMineError("Network error while loading rejected orders.");
+    };
+
+    xhr.send();
+  }
+
+  function renderRejectedMineError(message) {
+    var box = container.querySelector("#hqp-orders-my-rejected-content");
+    if (box) box.innerHTML = '<div class="hqp-error">' + escapeHtml(message) + '</div>';
+  }
+
+  function renderRejectedMine() {
+    var box = container.querySelector("#hqp-orders-my-rejected-content");
+    if (!box) return;
+
+    if (!allRejectedItems.length) {
+      box.innerHTML = '<div class="hqp-empty">No rejected orders found for your account.</div>';
+      return;
+    }
+
+    var html = "";
+    for (var i = 0; i < allRejectedItems.length; i++) {
+      var item = allRejectedItems[i];
+      html += ''
+        + '<div class="hqp-rejected-item">'
+        + '  <div class="hqp-rejected-main">'
+        + '    <div class="hqp-rejected-title"><a href="' + escapeHtml(getOpenFileUrl(item.FileUrl)) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.FileName || item.Title || "Untitled") + '</a></div>'
+        + '    <div class="hqp-rejected-meta">'
+        + '      <span><strong>Protocol Number:</strong> ' + escapeHtml(item.OrderNumber || "-") + '</span>'
+        + '      <span><strong>Order Type:</strong> ' + escapeHtml(item.OrderType || "-") + '</span>'
+        + '      <span><strong>Drafter:</strong> ' + escapeHtml(item.DrafterFullName || "-") + '</span>'
+        + '      <span><strong>Decision By:</strong> ' + escapeHtml(item.DecisionBy || "-") + '</span>'
+        + '      <span><strong>Decision Date:</strong> ' + escapeHtml(formatDate(item.DecisionDate) || "-") + '</span>'
+        + '    </div>'
+        + '    <div class="hqp-manager-comments"><strong>Manager Remarks:</strong> ' + escapeHtml(item.ManagerRemarks || "-") + '</div>'
+        + '  </div>'
+        + '  <div class="hqp-rejected-actions"><button type="button" class="hqp-btn" data-edit-id="' + item.Id + '">Edit / Resubmit</button></div>'
+        + '</div>';
+    }
+
+    box.innerHTML = html;
+  }
+
+  function getItemById(id) {
+    for (var i = 0; i < allRejectedItems.length; i++) {
+      if (allRejectedItems[i].Id === id) return allRejectedItems[i];
+    }
+    return null;
+  }
+
+  function populateForm(item) {
+    getEl("#hqp-orders-title").value = item ? (item.Title || "") : "";
+    getEl("#hqp-orders-subject").value = item ? (item.OrderSubject || "") : "";
+    getEl("#hqp-orders-type").value = item ? (item.OrderType || "") : "";
+    getEl("#hqp-orders-direction").value = item ? (item.Direction || "") : "";
+    updateDrafterOptionsByDirection(item ? (item.Drafter || "") : "");
+    getEl("#hqp-orders-branch-control").value =
+    item ? (item.Drafter || "") : "";
+    container.querySelectorAll("input[name='hqp-orders-receiver']").forEach(function (box) {
+  var receivers = item && item.Receiver
+    ? item.Receiver.split(";").map(function (x) { return safeText(x); })
+    : [];
+
+  box.checked = receivers.indexOf(box.value) >= 0;
+});
+    getEl("#hqp-orders-classification").value = item ? (item.SecurityClassification || "") : "";
+    getEl("#hqp-orders-date").value = item && item.OrderDate ? String(item.OrderDate).substring(0, 10) : "";
+    getEl("#hqp-orders-drafter-remarks").value = item ? (item.DrafterRemarks || "") : "";
+    reservedOrderNumber = item ? (item.OrderNumber || "") : "";
+    updateUserPreview();
+  }
+
+  function resetForm() {
+    currentEditItemId = null;
+    reservedOrderNumber = "";
+    var form = getEl("#hqp-orders-form");
+    if (form) form.reset();
+    updateDrafterOptionsByDirection("");
+    setText("#hqp-orders-form-message", "");
+    var msg = getEl("#hqp-orders-form-message");
+    if (msg) msg.className = "hqp-form-message";
+    setText("#hqp-orders-modal-title", "Submit Order");
+    setText("#hqp-orders-file-label", "Upload PDF *");
+    var saveBtn = getEl("#hqp-orders-save-btn");
+    if (saveBtn) saveBtn.textContent = "Submit";
+    var reserveBtn = getEl("#hqp-orders-reserve-btn");
+    if (reserveBtn) reserveBtn.disabled = false;
+    updateUserPreview();
+  }
+
+  function openNewModal() {
+    resetForm();
+    openModal();
+  }
+
+  function openEditMode(itemId) {
+    var item = getItemById(itemId);
+    if (!item) return;
+
+    if (safeText(item.DrafterEmail).toLowerCase() !== safeText(currentUser.email).toLowerCase()) {
+      notify("You are not allowed to resubmit this order.", "warn");
+      return;
+    }
+
+    currentEditItemId = itemId;
+    populateForm(item);
+    setText("#hqp-orders-modal-title", "Edit / Resubmit Order");
+    setText("#hqp-orders-file-label", "Upload New PDF (optional)");
+    var saveBtn = getEl("#hqp-orders-save-btn");
+    if (saveBtn) saveBtn.textContent = "Resubmit";
+    var reserveBtn = getEl("#hqp-orders-reserve-btn");
+    if (reserveBtn) reserveBtn.disabled = true;
+    openModal();
+  }
+
+  function reserveNumberAction() {
+    if (currentEditItemId) return;
+
+    var reserveBtn = getEl("#hqp-orders-reserve-btn");
+    if (reserveBtn) reserveBtn.disabled = true;
+    setMessage("Reserving order number...", "");
+
+    reserveOrderNumber(5)
+      .then(function (result) {
+        reservedOrderNumber = result.orderNumber;
+        updateUserPreview();
+        setMessage("Protocol number reserved successfully: " + reservedOrderNumber, "success");
+      })
+      .catch(function (err) {
+        var msg = err && err.message ? err.message : String(err);
+        setMessage(msg, "error");
+        if (reserveBtn) reserveBtn.disabled = false;
+      });
+  }
+
+  function openModal() {
+    var modal = getEl("#hqp-orders-modal");
+    if (!modal) {
+      notify("Order dialog could not be opened.", "error");
+      return;
+    }
+    modal.style.display = "flex";
+    modal.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeModal() {
+    var modal = getEl("#hqp-orders-modal");
+    if (!modal) return;
+    modal.style.display = "none";
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  function readFormData() {
+    return {
+      title: safeText(getEl("#hqp-orders-title").value),
+      orderSubject: safeText(getEl("#hqp-orders-subject").value),
+      orderType: safeText(getEl("#hqp-orders-type").value),
+      drafterFirstName: currentUser.firstName,
+      drafterLastName: currentUser.lastName,
+      drafterFullName: currentUser.fullName || currentUser.displayName,
+      drafterEmail: currentUser.email,
+      submittedByLogin: currentUser.login,
+      direction: safeText(getEl("#hqp-orders-direction").value),
+      drafter: safeText(getEl("#hqp-orders-branch-control").value),
+      receiver: getCheckedValues("hqp-orders-receiver"),
+      classification: safeText(getEl("#hqp-orders-classification").value),
+      orderDate: safeText(getEl("#hqp-orders-date").value),
+      drafterRemarks: safeText(getEl("#hqp-orders-drafter-remarks").value),
+      file: getEl("#hqp-orders-file").files[0] || null
+    };
+  }
+
+  function validateForm(data) {
+    var errors = [];
+    if (!currentEditItemId && !reservedOrderNumber) errors.push("You must reserve an order number first.");
+    if (!data.title) errors.push("Title is required.");
+    if (!data.orderSubject) errors.push("Order Subject is required.");
+    if (!data.orderType) errors.push("Order Type is required.");
+    if (!data.drafterFullName) errors.push("Current SharePoint user full name is not available.");
+    if (!data.drafterEmail) errors.push("Current SharePoint user e-mail is not available.");
+    if (!data.submittedByLogin) errors.push("Current SharePoint login is not available.");
+    if (!data.direction) errors.push("Direction is required.");
+    if (!data.drafter) errors.push("Drafter is required.");
+   if (!data.receiver.length) errors.push("At least one Receiver is required.");
+    if (!data.classification) errors.push("Security Classification is required.");
+    if (!currentEditItemId && !data.file) errors.push("PDF file is required for new order submission.");
+
+    var fileError = validateFile(data.file);
+    if (fileError) errors.push(fileError);
+
+    return errors;
+  }
+
+  function setMessage(text, type) {
+    var msg = getEl("#hqp-orders-form-message");
+    if (!msg) return;
+    msg.textContent = text || "";
+    msg.className = "hqp-form-message" + (type ? (" " + type) : "");
+  }
+
+  function setSaveState(disabled, text) {
+    var saveBtn = getEl("#hqp-orders-save-btn");
+    if (!saveBtn) return;
+    saveBtn.disabled = !!disabled;
+    if (text) saveBtn.textContent = text;
+  }
+
+  function saveSubmission() {
+    var data = readFormData();
+    var errors = validateForm(data);
+
+    if (errors.length) {
+      setMessage(errors.join(" "), "error");
+      return;
+    }
+
+    setMessage("", "");
+    setSaveState(true, currentEditItemId ? "Resubmitting..." : "Submitting...");
+
+    if (!currentEditItemId) {
+      var submissionId = buildSubmissionId();
+
+      uploadFileToLibrary(data.file, submissionId)
+        .then(function (fileInfo) {
+          return updateLibraryItemMetadata(fileInfo.fileUrl, {
+            Title: data.title,
+            SubmissionId: submissionId,
+            OrderNumber: reservedOrderNumber
+          }).then(function () {
+            return fileInfo;
+          });
+        })
+        .then(function (fileInfo) {
+          return createRegisterItem({
+            Title: data.title,
+            SubmissionId: submissionId,
+            OrderNumber: reservedOrderNumber,
+            OrderSubject: data.orderSubject,
+            OrderType: data.orderType,
+            DrafterFirstName: data.drafterFirstName,
+            DrafterLastName: data.drafterLastName,
+            DrafterFullName: data.drafterFullName,
+            DrafterEmail: data.drafterEmail,
+            Direction: data.direction,
+            Drafter: data.drafter,
+            Receiver: data.receiver.join("; "),
+            SecurityClassification: data.classification,
+            OrderDate: data.orderDate ? new Date(data.orderDate + "T00:00:00").toISOString() : null,
+            DrafterRemarks: data.drafterRemarks,
+            FileName: fileInfo.fileName,
+            FileUrl: fileInfo.fileUrl,
+            LibraryItemId: fileInfo.libraryItemId,
+            SubmittedByLogin: data.submittedByLogin,
+            SubmittedAt: new Date().toISOString(),
+            SubmissionStatus: "PENDING",
+            ManagerRemarks: "",
+            DecisionBy: "",
+            DecisionDate: null,
+            ManagerNotificationSent: "NO",
+            DecisionNotificationSent: "NO"
+          });
+        })
+        .then(function () {
+          setMessage("Order submitted successfully.", "success");
+          setTimeout(function () {
+            closeModal();
+            resetForm();
+            loadRejectedMine();
+          }, 700);
+        })
+        .catch(function (err) {
+          setMessage(err && err.message ? err.message : String(err), "error");
+        })
+        .then(function () {
+          setSaveState(false, currentEditItemId ? "Resubmit" : "Submit");
+        });
+
+      return;
+    }
+
+    var item = getItemById(currentEditItemId);
+    if (!item) {
+      setMessage("Rejected order not found.", "error");
+      setSaveState(false, "Resubmit");
+      return;
+    }
+
+    if (safeText(item.DrafterEmail).toLowerCase() !== safeText(currentUser.email).toLowerCase()) {
+      setMessage("You are not allowed to resubmit this order.", "error");
+      setSaveState(false, "Resubmit");
+      return;
+    }
+
+    var promise;
+    if (data.file) {
+      var oldFileUrl = item.FileUrl || "";
+
+      promise = uploadFileToLibrary(data.file, item.SubmissionId)
+        .then(function (fileInfo) {
+          return updateLibraryItemMetadata(fileInfo.fileUrl, {
+            Title: data.title,
+            SubmissionId: item.SubmissionId,
+            OrderNumber: item.OrderNumber
+          }).then(function () {
+            return fileInfo;
+          });
+        })
+        .then(function (fileInfo) {
+          return updateRegisterItem(item.Id, {
+            Title: data.title,
+            OrderSubject: data.orderSubject,
+            OrderType: data.orderType,
+            DrafterFirstName: data.drafterFirstName,
+            DrafterLastName: data.drafterLastName,
+            DrafterFullName: data.drafterFullName,
+            DrafterEmail: data.drafterEmail,
+            Direction: data.direction,
+            Drafter: data.drafter,
+            Receiver: data.receiver.join("; "),
+            SecurityClassification: data.classification,
+            OrderDate: data.orderDate ? new Date(data.orderDate + "T00:00:00").toISOString() : null,
+            DrafterRemarks: data.drafterRemarks,
+            FileName: fileInfo.fileName,
+            FileUrl: fileInfo.fileUrl,
+            LibraryItemId: fileInfo.libraryItemId,
+            SubmittedByLogin: data.submittedByLogin,
+            SubmittedAt: new Date().toISOString(),
+            SubmissionStatus: "PENDING",
+            ManagerRemarks: "",
+            DecisionBy: "",
+            DecisionDate: null,
+            ManagerNotificationSent: "NO",
+            DecisionNotificationSent: "NO"
+          }).then(function () {
+            return { oldFile: oldFileUrl, newFile: fileInfo.fileUrl };
+          });
+        })
+        .then(function (result) {
+          if (result.oldFile && result.oldFile !== result.newFile) {
+            return deleteLibraryFile(result.oldFile);
+          }
+          return Promise.resolve();
+        });
+    } else {
+      promise = updateRegisterItem(item.Id, {
+        Title: data.title,
+        OrderSubject: data.orderSubject,
+        OrderType: data.orderType,
+        DrafterFirstName: data.drafterFirstName,
+        DrafterLastName: data.drafterLastName,
+        DrafterFullName: data.drafterFullName,
+        DrafterEmail: data.drafterEmail,
+        Direction: data.direction,
+        Drafter: data.drafter,
+        Receiver: data.receiver.join("; "),
+        SecurityClassification: data.classification,
+        OrderDate: data.orderDate ? new Date(data.orderDate + "T00:00:00").toISOString() : null,
+        DrafterRemarks: data.drafterRemarks,
+        SubmittedByLogin: data.submittedByLogin,
+        SubmittedAt: new Date().toISOString(),
+        SubmissionStatus: "PENDING",
+        ManagerRemarks: "",
+        DecisionBy: "",
+        DecisionDate: null,
+        ManagerNotificationSent: "NO",
+        DecisionNotificationSent: "NO"
+      });
+    }
+
+    promise
+      .then(function () {
+        setMessage("Order resubmitted successfully.", "success");
+        setTimeout(function () {
+          closeModal();
+          resetForm();
+          loadRejectedMine();
+        }, 700);
+      })
+      .catch(function (err) {
+        setMessage(err && err.message ? err.message : String(err), "error");
+      })
+      .then(function () {
+        setSaveState(false, "Resubmit");
+      });
+  }
+
+  function render() {
+    container.innerHTML = ''
+      + '<style>'
+      + '#hqp-orders-submit-webpart,#hqp-orders-submit-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqp-orders-submit-webpart{width:100%;}'
+      + '#hqp-orders-submit-webpart .hqp-section-title{font-size:14px;font-weight:700;margin:0 0 15px 0;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}'
+      + '#hqp-orders-submit-webpart .hqp-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}'
+      + '#hqp-orders-submit-webpart .hqp-refwarn{background:#fef3c7;border:1px solid #fcd34d;color:#92400e;padding:11px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;}'
+      + '#hqp-orders-submit-webpart .hqp-btn{min-width:130px;background:#1d3557;color:#fff;padding:10px 16px;border-radius:4px;border:none;cursor:pointer;font-size:12px;font-weight:700;text-transform:uppercase;position:relative;z-index:2;}'
+      + '#hqp-orders-submit-webpart .hqp-btn:hover{background:#274c77;}'
+      + '#hqp-orders-submit-webpart .hqp-btn:disabled{opacity:.65;cursor:not-allowed;}'
+      + '#hqp-orders-submit-webpart .hqp-btn-secondary{background:#6c757d;}'
+      + '#hqp-orders-submit-webpart .hqp-btn-reserve{background:#0f766e;}'
+      + '#hqp-orders-submit-webpart .hqp-btn-reserve:hover{background:#115e59;}'
+      + '#hqp-orders-submit-webpart .hqp-modal-backdrop{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(17,24,39,.35);display:none;align-items:center;justify-content:center;z-index:2147483647;padding:20px;}'
+      + '#hqp-orders-submit-webpart .hqp-modal{width:100%;max-width:1100px;max-height:92vh;overflow:auto;background:#fff;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 16px 40px rgba(0,0,0,.18);padding:24px;position:relative;}'
+      + '#hqp-orders-submit-webpart .hqp-modal-header{background:#1d3557;color:#fff;padding:14px 18px;border-radius:6px;text-align:center;font-size:20px;font-weight:700;margin-bottom:24px;}'
+      + '#hqp-orders-submit-webpart .hqp-form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px 20px;}'
+      + '#hqp-orders-submit-webpart .hqp-field{display:flex;flex-direction:column;gap:8px;}'
+      + '#hqp-orders-submit-webpart .hqp-field-full{grid-column:1 / -1;}'
+      + '#hqp-orders-submit-webpart .hqp-label{font-size:13px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.4px;}'
+      + '#hqp-orders-submit-webpart .hqp-input,#hqp-orders-submit-webpart .hqp-select,#hqp-orders-submit-webpart .hqp-textarea{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:10px 12px;font-size:14px;color:#1f2937;background:#fff;}'
+      + '#hqp-orders-submit-webpart .hqp-textarea{min-height:90px;resize:vertical;}'
+      + '#hqp-orders-submit-webpart .hqp-preview{background:#f8fafc;border:1px solid #d9e1ea;border-radius:8px;padding:14px;grid-column:1 / -1;}'
+      + '#hqp-orders-submit-webpart .hqp-preview-row{font-size:13px;color:#334155;line-height:1.6;}'
+      + '#hqp-orders-submit-webpart .hqp-preview-row strong{color:#1d3557;}'
+      + '#hqp-orders-submit-webpart .hqp-form-actions{margin-top:22px;display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;}'
+      + '#hqp-orders-submit-webpart .hqp-form-message{margin-top:14px;font-size:13px;min-height:18px;}'
+      + '#hqp-orders-submit-webpart .hqp-form-message.error{color:#b91c1c;}'
+      + '#hqp-orders-submit-webpart .hqp-form-message.success{color:#166534;}'
+      + '#hqp-orders-submit-webpart .hqp-rejected-list{display:flex;flex-direction:column;gap:12px;}'
+      + '#hqp-orders-submit-webpart .hqp-rejected-item{border:1px solid #d9e1ea;border-radius:8px;padding:14px 16px;background:#f8fafc;display:flex;justify-content:space-between;gap:16px;align-items:flex-start;}'
+      + '#hqp-orders-submit-webpart .hqp-rejected-title a{color:#1d3557;font-weight:700;text-decoration:none;}'
+      + '#hqp-orders-submit-webpart .hqp-rejected-title a:hover{text-decoration:underline;}'
+      + '#hqp-orders-submit-webpart .hqp-rejected-meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:#475569;font-size:12px;margin-top:6px;}'
+      + '#hqp-orders-submit-webpart .hqp-manager-comments{margin-top:8px;font-size:12px;color:#475569;line-height:1.5;}'
+      + '#hqp-orders-submit-webpart .hqp-empty,#hqp-orders-submit-webpart .hqp-error{padding:18px;border-radius:6px;font-size:14px;}'
+      + '#hqp-orders-submit-webpart .hqp-empty{background:#f8fafc;border:1px solid #d9e1ea;color:#475569;}'
+      + '#hqp-orders-submit-webpart .hqp-error{background:#fff6f6;border:1px solid #f1b8b8;color:#8b1e1e;}'
+      + '#hqp-orders-submit-webpart .hqp-checkbox-list{border:1px solid #cbd5e1;border-radius:4px;padding:10px;max-height:150px;overflow:auto;background:#fff;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}'
+      + '#hqp-orders-submit-webpart .hqp-checkbox-item{font-size:12px;color:#1f2937;display:flex;align-items:center;gap:6px;}'
+      + '@media (max-width:900px){#hqp-orders-submit-webpart .hqp-form-grid{grid-template-columns:1fr;}#hqp-orders-submit-webpart .hqp-rejected-item{flex-direction:column;}}'
+      + '#hqp-orders-submit-webpart a:focus-visible,#hqp-orders-submit-webpart button:focus-visible,#hqp-orders-submit-webpart input:focus-visible,#hqp-orders-submit-webpart select:focus-visible,#hqp-orders-submit-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '</style>'
+
+      + '<div class="hqp-section">'
+      + '  <h3 class="hqp-section-title">Orders Submission</h3>'
+      + '  <div id="hqp-orders-ref-warning" role="alert" class="hqp-refwarn" style="display:none"></div>'
+      + '  <div class="hqp-card">'
+      + '    <button type="button" class="hqp-btn" id="hqp-orders-open-submit">Submit Order</button>'
+      + '  </div>'
+      + '</div>'
+
+      + '<div class="hqp-section" style="margin-top:18px;">'
+      + '  <h3 class="hqp-section-title">My Rejected Orders</h3>'
+      + '  <div class="hqp-card"><div id="hqp-orders-my-rejected-content" class="hqp-rejected-list"><div class="hqp-empty">Loading rejected orders...</div></div></div>'
+      + '</div>'
+
+      + '<div class="hqp-modal-backdrop" id="hqp-orders-modal" aria-hidden="true">'
+      + '  <div class="hqp-modal" role="dialog" aria-modal="true">'
+      + '    <div class="hqp-modal-header" id="hqp-orders-modal-title">Submit Order</div>'
+      + '    <form id="hqp-orders-form" onsubmit="return false;">'
+      + '      <div class="hqp-form-grid">'
+      + '        <div class="hqp-field"><label class="hqp-label">Title *</label><input type="text" class="hqp-input" id="hqp-orders-title"></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Order Subject *</label><input type="text" class="hqp-input" id="hqp-orders-subject"></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Order Type *</label><select class="hqp-select" id="hqp-orders-type">' + renderOptions(options.OrderType, "Select Order Type") + '</select></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Direction *</label><select class="hqp-select" id="hqp-orders-direction">' + renderOptions(options.Direction, "Select Direction") + '</select></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Drafter *</label><select class="hqp-select" id="hqp-orders-branch-control">' + renderOptions(options.DrafterOut.concat(options.DrafterIn), "Select Drafter") + '</select></div>'
+      + '        <div class="hqp-field hqp-field-full"><label class="hqp-label">Receiver *</label>' + renderCheckboxOptions(options.Receiver, "hqp-orders-receiver", "") + '</div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Security Classification *</label><select class="hqp-select" id="hqp-orders-classification">' + renderOptions(options.Classification, "Select Classification") + '</select></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Order Date</label><input type="date" class="hqp-input" id="hqp-orders-date"></div>'
+      + '        <div class="hqp-field hqp-field-full"><label class="hqp-label">Drafter Remarks</label><textarea class="hqp-textarea" id="hqp-orders-drafter-remarks"></textarea></div>'
+      + '        <div class="hqp-field hqp-field-full"><label class="hqp-label" id="hqp-orders-file-label">Upload PDF *</label><input type="file" class="hqp-input" id="hqp-orders-file" accept=".pdf,application/pdf"></div>'
+      + '        <div class="hqp-preview">'
+      + '          <div class="hqp-preview-row"><strong>Reserved Protocol Number:</strong> <span id="hqp-orders-reserved-number-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Drafter First Name:</strong> <span id="hqp-orders-drafter-firstname-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Drafter Last Name:</strong> <span id="hqp-orders-drafter-lastname-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Drafter Full Name:</strong> <span id="hqp-orders-drafter-fullname-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Drafter E-mail:</strong> <span id="hqp-orders-drafter-email-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Submitted By Login:</strong> <span id="hqp-orders-submittedby-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Manager E-mail:</strong> ' + escapeHtml(MANAGER_EMAIL) + '</div>'
+      + '          <div class="hqp-preview-row"><strong>Initial Status:</strong> PENDING</div>'
+      + '        </div>'
+      + '      </div>'
+      + '      <div id="hqp-orders-form-message" class="hqp-form-message"></div>'
+      + '      <div class="hqp-form-actions">'
+      + '        <button type="button" class="hqp-btn hqp-btn-reserve" id="hqp-orders-reserve-btn">Reserve Protocol Number</button>'
+      + '        <button type="button" class="hqp-btn hqp-btn-secondary" id="hqp-orders-cancel-btn">Cancel</button>'
+      + '        <button type="button" class="hqp-btn" id="hqp-orders-save-btn">Submit</button>'
+      + '      </div>'
+      + '    </form>'
+      + '  </div>'
+      + '</div>';
+  }
+
+  function bindEvents() {
+    container.onclick = function (e) {
+      var target = e.target;
+      if (!target) return;
+
+      if (target.id === "hqp-orders-open-submit") {
+        e.preventDefault();
+        e.stopPropagation();
+        openNewModal();
+        return;
+      }
+
+      if (target.id === "hqp-orders-cancel-btn") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeModal();
+        return;
+      }
+
+      if (target.id === "hqp-orders-save-btn") {
+        e.preventDefault();
+        e.stopPropagation();
+        saveSubmission();
+        return;
+      }
+
+      if (target.id === "hqp-orders-reserve-btn") {
+        e.preventDefault();
+        e.stopPropagation();
+        reserveNumberAction();
+        return;
+      }
+
+      if (target.hasAttribute("data-edit-id")) {
+        e.preventDefault();
+        e.stopPropagation();
+        openEditMode(parseInt(target.getAttribute("data-edit-id"), 10));
+        return;
+      }
+
+      if (target.id === "hqp-orders-modal") {
+        closeModal();
+      }
+
+
+    };
+    var directionSelect = getEl("#hqp-orders-direction");
+      if (directionSelect) {
+       directionSelect.addEventListener("change", function () {
+      updateDrafterOptionsByDirection("");
+       });
+     }
+  }
+
+  function init() {
+    loadReferenceData().then(function () {
+      render();
+      bindEvents();
+      if (referenceLoadFailed) {
+        var warn = document.getElementById("hqp-orders-ref-warning");
+        if (warn) {
+          warn.style.display = "block";
+          warn.textContent = "Some dropdown values could not be loaded from the "
+            + REFERENCE_LIST_TITLE + " list. Check that the list exists and that you can read it.";
+        }
+      }
+      continueInit();
+    });
+  }
+
+  function continueInit() {
+
+    getCurrentUserProfile()
+      .then(function () {
+        updateUserPreview();
+        loadRejectedMine();
+      })
+      .catch(function (err) {
+        var text = err && err.message ? err.message : String(err);
+        notify(text, "error");
+        updateUserPreview();
+        renderRejectedMineError(text);
+      });
+  }
+
+  init();
+})();
+</script>

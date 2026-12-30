@@ -1,0 +1,1003 @@
+<div id="hqp-ikm-webpart-legacy"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-ikm-webpart-legacy");
+  if (!container) return;
+
+  var LIST_TITLE      = "Personnel Registry";
+  var EXERCISE_PREFIX = "EXERCISE MISSION-NET";
+  var EMAIL_DOMAIN    = "example-net.local";
+
+  var ranks = [
+    { code: "OR-5", label: "Sergeant", order: 50 },
+    { code: "OR-6", label: "Staff Sergeant", order: 60 },
+    { code: "OR-7", label: "Warrant Officer", order: 70 },
+    { code: "OR-8", label: "Master Warrant Officer", order: 80 },
+    { code: "OR-9", label: "Chief Warrant Officer", order: 90 },
+    { code: "OF-1", label: "Lieutenant", order: 100 },
+    { code: "OF-2", label: "Captain", order: 200 },
+    { code: "OF-3", label: "Major", order: 300 },
+    { code: "OF-4", label: "Lieutenant Colonel", order: 400 },
+    { code: "OF-5", label: "Colonel", order: 500 },
+    { code: "OF-6", label: "Brigadier General", order: 600 },
+    { code: "OF-7", label: "Major General", order: 700 }
+  ];
+
+  var divisions = [
+    "COS",
+    "Support Division",
+    "Operations Division",
+    "Training Division",
+    "Special Staff",
+    "C. STAFF",
+    "EXCON",
+    "Response Cell"
+  ];
+
+  var branches = [
+    { value: "C.STAFF", label: "C. STAFF", abbr: "C. STAFF" },
+    { value: "G1", label: "G1 Personnel", abbr: "G1" },
+    { value: "G2", label: "G2 Intelligence", abbr: "G2" },
+    { value: "G3", label: "G3 Operations", abbr: "G3" },
+    { value: "G4", label: "G4 Logistics", abbr: "G4" },
+    { value: "G5", label: "G5 Plans", abbr: "G5" },
+    { value: "G6", label: "G6 CIS", abbr: "G6" },
+    { value: "G7", label: "G7 Training", abbr: "G7" },
+    { value: "G8", label: "G8 Finance", abbr: "G8" },
+    { value: "G9", label: "G9 CIMIC", abbr: "G9" },
+    { value: "IKM", label: "Information and Knowledge Management", abbr: "IKM" },
+    { value: "PAO", label: "Public Affairs Office", abbr: "PAO" },
+    { value: "LEGAL", label: "Legal Office", abbr: "LEGAL" },
+    { value: "MED", label: "Medical", abbr: "MED" }
+  ];
+
+  var tents = [
+    "TENT-01", "TENT-02", "TENT-03", "TENT-04",
+    "TENT-05", "TENT-06", "TENT-07", "TENT-08"
+  ];
+
+  var extraDuties = [
+    "IKM SO",
+    "COI Manager",
+    "TASO",
+    "BDCO",
+    "BSO",
+    "Knowledge Manager",
+    "Portal Manager",
+    "RFI Coordinator",
+    "Battle Rhythm Coordinator"
+  ];
+
+  var securityGroups = [
+    "SG-EXERCISE-ALL",
+    "SG-EXERCISE-CSTAFF",
+    "SG-EXERCISE-G3",
+    "SG-EXERCISE-G5",
+    "SG-EXERCISE-IKM",
+    "SG-EXERCISE-EXCON",
+    "SG-EXERCISE-CIS"
+  ];
+
+  var distributionLists = [
+    "DL-EXERCISE-ALL",
+    "DL-EXERCISE-CSTAFF",
+    "DL-EXERCISE-OPS",
+    "DL-EXERCISE-PLANS",
+    "DL-EXERCISE-IKM",
+    "DL-EXERCISE-EXCON"
+  ];
+
+  var functionalMailboxes = [
+    "FM-IKM",
+    "FM-RFI",
+    "FM-EXCON",
+    "FM-OPS",
+    "FM-PLANS",
+    "FM-CIS",
+    "FM-COI"
+  ];
+
+  var listItemType = "";
+  var allItems = [];
+  var expandedId = null;
+
+  function getWebUrl() {
+    return window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl
+      ? _spPageContextInfo.webAbsoluteUrl
+      : location.origin;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function getSharePointError(xhr) {
+    try {
+      var json = JSON.parse(xhr.responseText);
+      if (json && json.error && json.error.message && json.error.message.value) {
+        return json.error.message.value;
+      }
+    } catch (e) {}
+    return "HTTP " + xhr.status + " - " + xhr.statusText;
+  }
+
+  function norm(v) {
+    return String(v || "").trim().replace(/\s+/g, " ");
+  }
+
+  function cap(v) {
+    var s = norm(v).toLowerCase();
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+  }
+
+  function upper(v) {
+    return norm(v).toUpperCase();
+  }
+
+  function slugify(v) {
+    return String(v || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toLowerCase();
+  }
+
+  function getBranchAbbr(val) {
+    var found = branches.filter(function (b) { return b.value === val; })[0];
+    return found ? found.abbr : val;
+  }
+
+  function buildEmail(firstName, lastName) {
+    var f = slugify(firstName);
+    var l = slugify(lastName);
+    if (!f || !l) return "";
+    return f.charAt(0) + "." + l + "@" + EMAIL_DOMAIN;
+  }
+
+  function buildTitle(d) {
+    return [
+      cap(d.firstName),
+      cap(d.middleName),
+      upper(d.lastName),
+      upper(d.secondLastName)
+    ].filter(Boolean).join(" ");
+  }
+
+  function buildDisplayName(d) {
+    var branchAbbr = getBranchAbbr(d.branch);
+
+    var mainName = [
+      cap(d.firstName),
+      upper(d.lastName)
+    ].filter(Boolean).join(" ");
+
+    var display = [
+      EXERCISE_PREFIX,
+      branchAbbr,
+      mainName,
+      d.rankCode || ""
+    ].filter(Boolean).join(" ");
+
+    if (norm(d.primaryDutyShort)) {
+      display += " - " + upper(d.primaryDutyShort);
+    }
+
+    return display.trim();
+  }
+
+  function splitMulti(v) {
+    return String(v || "")
+      .split(";")
+      .map(function (x) { return x.trim(); })
+      .filter(Boolean);
+  }
+
+  function uniqueSorted(arr) {
+    var seen = {};
+    arr.forEach(function (v) {
+      if (v) seen[v] = true;
+    });
+    return Object.keys(seen).sort(function (a, b) {
+      return a.localeCompare(b);
+    });
+  }
+
+  function statusBadge(status) {
+    var map = {
+      Pending: { bg: "#fef3c7", color: "#92400e" },
+      Approved: { bg: "#dcfce7", color: "#166534" },
+      Rejected: { bg: "#fee2e2", color: "#b91c1c" }
+    };
+
+    var s = map[status] || { bg: "#f1f5f9", color: "#334155" };
+
+    return '<span style="display:inline-block;padding:3px 10px;border-radius:20px;' +
+      'background:' + s.bg + ';color:' + s.color + ';font-weight:700;font-size:11px;">' +
+      escapeHtml(status || "Unknown") +
+      '</span>';
+  }
+
+  function getDigest() {
+    return new Promise(function (resolve, reject) {
+      var digest = document.getElementById("__REQUESTDIGEST");
+      if (digest && digest.value) {
+        resolve(digest.value);
+        return;
+      }
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", getWebUrl() + "/_api/contextinfo", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.GetContextWebInformation.FormDigestValue);
+          } catch (e) {
+            reject("Could not read request digest.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while requesting digest.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function getListItemType() {
+    return new Promise(function (resolve, reject) {
+      if (listItemType) {
+        resolve(listItemType);
+        return;
+      }
+
+      var url = getWebUrl() +
+        "/_api/web/lists/getbytitle('" +
+        encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+        "')?$select=ListItemEntityTypeFullName";
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            listItemType = data.d.ListItemEntityTypeFullName;
+            resolve(listItemType);
+          } catch (e) {
+            reject("Could not read ListItemEntityTypeFullName.");
+          }
+        } else {
+          reject(getSharePointError(xhr));
+        }
+      };
+
+      xhr.onerror = function () {
+        reject("Network error while reading list type.");
+      };
+
+      xhr.send();
+    });
+  }
+
+  function getCurrentUser() {
+    return new Promise(function (resolve) {
+      var url = getWebUrl() + "/_api/web/currentuser?$select=Title,Email";
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+      xhr.onload = function () {
+        try {
+          var d = JSON.parse(xhr.responseText).d;
+          resolve({
+            name: d.Title || "",
+            email: d.Email || ""
+          });
+        } catch (e) {
+          resolve({ name: "", email: "" });
+        }
+      };
+
+      xhr.onerror = function () {
+        resolve({ name: "", email: "" });
+      };
+
+      xhr.send();
+    });
+  }
+
+  function loadItems(callback) {
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" +
+      encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+      "')/items?$select=Id,Title,FirstName,MiddleName,LastName,SecondLastName," +
+      "RankCode,RankOrder,Division,Branch,PrimaryDutyFull,PrimaryDutyShort," +
+      "ExtraDuties,SecurityGroups,DistributionLists,FunctionalMailboxes," +
+      "PhoneUnclassified,PhoneClassified,TentNumber,ExerciseEmail,DisplayName," +
+      "UniqueKey,Remarks,SubmittedByEmail,SubmittedByName,SubmissionStatus," +
+      "ApprovalNotes,SubmittedOn,ApprovedBy,ApprovedOn,IsActive&$top=5000";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allItems = data.d && data.d.results ? data.d.results : [];
+          if (typeof callback === "function") {
+            callback();
+          } else {
+            renderTable();
+          }
+        } catch (e) {
+          showError("Failed to parse records.");
+        }
+      } else {
+        showError(getSharePointError(xhr));
+      }
+    };
+
+    xhr.onerror = function () {
+      showError("Network error while loading records.");
+    };
+
+    xhr.send();
+  }
+
+  function patchItem(id, payload) {
+    return getListItemType()
+      .then(getDigest)
+      .then(function (digest) {
+        return new Promise(function (resolve, reject) {
+          var url = getWebUrl() +
+            "/_api/web/lists/getbytitle('" +
+            encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") +
+            "')/items(" + id + ")";
+
+          payload.__metadata = { type: listItemType };
+
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", url, true);
+          xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+          xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+          xhr.setRequestHeader("X-RequestDigest", digest);
+          xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+          xhr.setRequestHeader("IF-MATCH", "*");
+
+          xhr.onload = function () {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(getSharePointError(xhr));
+            }
+          };
+
+          xhr.onerror = function () {
+            reject("Network error while saving item.");
+          };
+
+          xhr.send(JSON.stringify(payload));
+        });
+      });
+  }
+
+  function renderShell() {
+    container.innerHTML =
+      '<style>' +
+      '#hqp-ikm-webpart-legacy,#hqp-ikm-webpart-legacy *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}' +
+      '#hqp-ikm-webpart-legacy{width:100%;}' +
+      '.hqpi-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}' +
+      '.hqpi-section-title{font-size:14px;font-weight:700;margin:0 0 15px;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}' +
+      '.hqpi-filters{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:18px;}' +
+      '.hqpi-field{display:flex;flex-direction:column;gap:6px;}' +
+      '.hqpi-label{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.4px;}' +
+      '.hqpi-input,.hqpi-select{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:9px 12px;font-size:14px;color:#1f2937;background:#fff;}' +
+      '.hqpi-input:focus,.hqpi-select:focus{outline:none;border-color:#4ea8de;box-shadow:0 0 0 3px rgba(78,168,222,.15);}' +
+      '.hqpi-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;}' +
+      '.hqpi-count{font-size:13px;color:#475569;font-weight:600;}' +
+      '.hqpi-btn{padding:8px 16px;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;transition:.2s;min-width:90px;}' +
+      '.hqpi-btn-primary{background:#1d3557;color:#fff;}' +
+      '.hqpi-btn-primary:hover{background:#274c77;}' +
+      '.hqpi-btn-secondary{background:#6c757d;color:#fff;}' +
+      '.hqpi-btn-secondary:hover{background:#5a6268;}' +
+      '.hqpi-btn:disabled{background:#64748b;cursor:not-allowed;}' +
+      '.hqpi-table-wrap{border:1px solid #d9e1ea;border-radius:6px;overflow-x:auto;background:#fff;}' +
+      '.hqpi-table{width:100%;border-collapse:collapse;}' +
+      '.hqpi-table th,.hqpi-table td{padding:11px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e6edf3;font-size:13px;}' +
+      '.hqpi-table th{color:#6b7280;font-weight:700;background:#f8fafc;text-transform:uppercase;font-size:11px;letter-spacing:.4px;}' +
+      '.hqpi-table tr.expanded-row td{background:#eef4f9;}' +
+      '.hqpi-name-main{font-weight:700;color:#1f2937;margin-bottom:3px;}' +
+      '.hqpi-name-sub{color:#64748b;font-size:11px;}' +
+      '.hqpi-edit-panel{background:#f8fafc;border:1px solid #d9e1ea;border-radius:6px;padding:20px;margin-top:6px;}' +
+      '.hqpi-edit-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 18px;}' +
+      '.hqpi-edit-field{display:flex;flex-direction:column;gap:6px;}' +
+      '.hqpi-edit-field.full{grid-column:1/-1;}' +
+      '.hqpi-edit-label{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.3px;}' +
+      '.hqpi-edit-input,.hqpi-edit-select,.hqpi-edit-textarea{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:8px 10px;font-size:13px;color:#1f2937;background:#fff;}' +
+      '.hqpi-edit-textarea{min-height:72px;resize:vertical;}' +
+      '.hqpi-edit-input:focus,.hqpi-edit-select:focus,.hqpi-edit-textarea:focus{outline:none;border-color:#4ea8de;}' +
+      '.hqpi-multibox{border:1px solid #d9e1ea;border-radius:4px;background:#fff;padding:10px;display:grid;grid-template-columns:repeat(2,1fr);gap:6px 12px;max-height:150px;overflow:auto;}' +
+      '.hqpi-check-item{display:flex;align-items:center;gap:6px;font-size:12px;color:#334155;}' +
+      '.hqpi-status-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;}' +
+      '.hqpi-status-btn{padding:7px 16px;border:none;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;letter-spacing:.3px;transition:.2s;}' +
+      '.hqpi-status-btn.approve{background:#166534;color:#fff;}' +
+      '.hqpi-status-btn.reject{background:#b91c1c;color:#fff;}' +
+      '.hqpi-edit-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;flex-wrap:wrap;}' +
+      '.hqpi-save-msg{font-size:13px;margin-top:8px;}' +
+      '.hqpi-save-msg.error{color:#b91c1c;}' +
+      '.hqpi-save-msg.success{color:#166534;}' +
+      '.hqpi-empty{padding:18px;border-radius:6px;background:#f8fafc;border:1px solid #d9e1ea;color:#475569;font-size:14px;}' +
+      '.hqpi-error-box{padding:18px;border-radius:6px;background:#fff6f6;border:1px solid #f1b8b8;color:#8b1e1e;font-size:14px;}' +
+      '@media(max-width:1100px){.hqpi-filters{grid-template-columns:repeat(2,1fr);}.hqpi-edit-grid{grid-template-columns:repeat(2,1fr);}}' +
+      '@media(max-width:680px){.hqpi-filters{grid-template-columns:1fr;}.hqpi-edit-grid{grid-template-columns:1fr;}.hqpi-multibox{grid-template-columns:1fr;}}' +
+      /* Keyboard focus must stay visible. */
+      '#hqp-ikm-webpart-legacy a:focus-visible,#hqp-ikm-webpart-legacy button:focus-visible,#hqp-ikm-webpart-legacy input:focus-visible,' +
+      '#hqp-ikm-webpart-legacy select:focus-visible,#hqp-ikm-webpart-legacy textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}' +
+      '</style>' +
+
+      '<h3 class="hqpi-section-title">IKM SO — Personnel Approval Panel</h3>' +
+      '<div class="hqpi-card">' +
+        '<div class="hqpi-filters">' +
+          '<div class="hqpi-field"><label class="hqpi-label">Search Name</label>' +
+            '<input type="text" class="hqpi-input" id="hqpi-search" placeholder="Surname or first name...">' +
+          '</div>' +
+          '<div class="hqpi-field"><label class="hqpi-label">Division</label>' +
+            '<select class="hqpi-select" id="hqpi-filter-division"><option value="">All Divisions</option></select>' +
+          '</div>' +
+          '<div class="hqpi-field"><label class="hqpi-label">Branch</label>' +
+            '<select class="hqpi-select" id="hqpi-filter-branch"><option value="">All Branches</option></select>' +
+          '</div>' +
+          '<div class="hqpi-field"><label class="hqpi-label">Status</label>' +
+            '<select class="hqpi-select" id="hqpi-filter-status">' +
+              '<option value="">All</option>' +
+              '<option value="Pending">Pending</option>' +
+              '<option value="Approved">Approved</option>' +
+              '<option value="Rejected">Rejected</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="hqpi-toolbar">' +
+          '<div class="hqpi-count" id="hqpi-count">Loading...</div>' +
+          '<button class="hqpi-btn hqpi-btn-secondary" id="hqpi-refresh">Refresh</button>' +
+        '</div>' +
+
+        '<div id="hqpi-content"><div class="hqpi-empty">Loading records...</div></div>' +
+      '</div>';
+  }
+
+  function populateFilters() {
+    var divSel = container.querySelector("#hqpi-filter-division");
+    var branchSel = container.querySelector("#hqpi-filter-branch");
+
+    var savedDiv = divSel ? divSel.value : "";
+    var savedBranch = branchSel ? branchSel.value : "";
+
+    var divs = uniqueSorted(allItems.map(function (i) { return i.Division || ""; }).filter(Boolean));
+    var brs = uniqueSorted(allItems.map(function (i) { return i.Branch || ""; }).filter(Boolean));
+
+    if (divSel) {
+      divSel.innerHTML = '<option value="">All Divisions</option>' +
+        divs.map(function (v) {
+          return '<option value="' + escapeHtml(v) + '"' + (v === savedDiv ? " selected" : "") + '>' +
+            escapeHtml(v) +
+            '</option>';
+        }).join("");
+    }
+
+    if (branchSel) {
+      branchSel.innerHTML = '<option value="">All Branches</option>' +
+        brs.map(function (v) {
+          return '<option value="' + escapeHtml(v) + '"' + (v === savedBranch ? " selected" : "") + '>' +
+            escapeHtml(v) +
+            '</option>';
+        }).join("");
+    }
+  }
+
+  function getFiltered() {
+    var search = (container.querySelector("#hqpi-search").value || "").trim().toLowerCase();
+    var div = container.querySelector("#hqpi-filter-division").value;
+    var branch = container.querySelector("#hqpi-filter-branch").value;
+    var status = container.querySelector("#hqpi-filter-status").value;
+
+    return allItems.filter(function (item) {
+      if (search) {
+        var fn = (item.FirstName || "").toLowerCase();
+        var ln = (item.LastName || "").toLowerCase();
+        var title = (item.Title || "").toLowerCase();
+        if (fn.indexOf(search) === -1 && ln.indexOf(search) === -1 && title.indexOf(search) === -1) return false;
+      }
+
+      if (div && item.Division !== div) return false;
+      if (branch && item.Branch !== branch) return false;
+      if (status && item.SubmissionStatus !== status) return false;
+
+      return true;
+    }).sort(function (a, b) {
+      var statusOrder = { Pending: 0, Rejected: 1, Approved: 2 };
+      var sa = statusOrder[a.SubmissionStatus] !== undefined ? statusOrder[a.SubmissionStatus] : 3;
+      var sb = statusOrder[b.SubmissionStatus] !== undefined ? statusOrder[b.SubmissionStatus] : 3;
+
+      if (sa !== sb) return sa - sb;
+
+      return (a.LastName || "").localeCompare(b.LastName || "");
+    });
+  }
+
+  function renderTable() {
+    populateFilters();
+
+    var filtered = getFiltered();
+    var content = container.querySelector("#hqpi-content");
+    var countBox = container.querySelector("#hqpi-count");
+
+    if (!content) return;
+    if (countBox) countBox.textContent = filtered.length + " record(s)";
+
+    if (!filtered.length) {
+      content.innerHTML = '<div class="hqpi-empty">No records match the filters.</div>';
+      return;
+    }
+
+    var rows = filtered.map(function (item) {
+      var isExpanded = item.Id === expandedId;
+      var submittedOn = item.SubmittedOn ? new Date(item.SubmittedOn).toLocaleDateString() : "";
+
+      var mainRow =
+        '<tr class="' + (isExpanded ? "expanded-row" : "") + '" data-id="' + item.Id + '">' +
+          '<td>' +
+            '<div class="hqpi-name-main">' + escapeHtml((item.FirstName || "") + " " + (item.LastName || "")) + '</div>' +
+            '<div class="hqpi-name-sub">' + escapeHtml(item.SubmittedByEmail || "") + '</div>' +
+          '</td>' +
+          '<td>' + escapeHtml(item.RankCode || "") + '</td>' +
+          '<td>' + escapeHtml(item.Division || "") + '</td>' +
+          '<td>' + escapeHtml(item.Branch || "") + '</td>' +
+          '<td>' + escapeHtml(item.PrimaryDutyShort || "") + '</td>' +
+          '<td>' + statusBadge(item.SubmissionStatus || "Pending") + '</td>' +
+          '<td style="font-size:12px;color:#64748b;">' + escapeHtml(submittedOn) + '</td>' +
+          '<td><button class="hqpi-btn hqpi-btn-primary hqpi-toggle-btn" data-id="' + item.Id + '">' +
+            (isExpanded ? "Close" : "Edit") +
+          '</button></td>' +
+        '</tr>';
+
+      if (!isExpanded) return mainRow;
+
+      var d = {
+        firstName: item.FirstName || "",
+        middleName: item.MiddleName || "",
+        lastName: item.LastName || "",
+        secondLastName: item.SecondLastName || "",
+        rankCode: item.RankCode || "",
+        division: item.Division || "",
+        branch: item.Branch || "",
+        primaryDutyFull: item.PrimaryDutyFull || "",
+        primaryDutyShort: item.PrimaryDutyShort || "",
+        phoneUnclassified: item.PhoneUnclassified || "",
+        phoneClassified: item.PhoneClassified || "",
+        tentNumber: item.TentNumber || "",
+        remarks: item.Remarks || "",
+        approvalNotes: item.ApprovalNotes || "",
+        extraDuties: splitMulti(item.ExtraDuties),
+        securityGroups: splitMulti(item.SecurityGroups),
+        distributionLists: splitMulti(item.DistributionLists),
+        functionalMailboxes: splitMulti(item.FunctionalMailboxes)
+      };
+
+      function checkedGroup(arr, cls, checked) {
+        return arr.map(function (v) {
+          return '<label class="hqpi-check-item">' +
+            '<input type="checkbox" class="' + cls + '" value="' + escapeHtml(v) + '"' +
+            (checked.indexOf(v) > -1 ? " checked" : "") + '>' +
+            '<span>' + escapeHtml(v) + '</span>' +
+            '</label>';
+        }).join("");
+      }
+
+      function rankOptions(selected) {
+        return '<option value="">Select</option>' +
+          ranks.map(function (r) {
+            return '<option value="' + escapeHtml(r.code) + '"' +
+              (r.code === selected ? " selected" : "") + '>' +
+              escapeHtml(r.code + " - " + r.label) +
+              '</option>';
+          }).join("");
+      }
+
+      function simpleOptions(arr, placeholder, selected) {
+        return '<option value="">' + escapeHtml(placeholder) + '</option>' +
+          arr.map(function (v) {
+            return '<option value="' + escapeHtml(v) + '"' +
+              (v === selected ? " selected" : "") + '>' +
+              escapeHtml(v) +
+              '</option>';
+          }).join("");
+      }
+
+      function branchOptions(selected) {
+        return '<option value="">Select</option>' +
+          branches.map(function (b) {
+            return '<option value="' + escapeHtml(b.value) + '"' +
+              (b.value === selected ? " selected" : "") + '>' +
+              escapeHtml(b.label) +
+              '</option>';
+          }).join("");
+      }
+
+      var expandedRow =
+        '<tr data-expand-for="' + item.Id + '">' +
+          '<td colspan="8" style="padding:0 10px 14px;">' +
+            '<div class="hqpi-edit-panel" id="hqpi-panel-' + item.Id + '">' +
+              '<div class="hqpi-edit-grid">' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">First Name *</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-fn-' + item.Id + '" value="' + escapeHtml(d.firstName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Middle Name</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-mn-' + item.Id + '" value="' + escapeHtml(d.middleName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Last Name *</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-ln-' + item.Id + '" value="' + escapeHtml(d.lastName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Second Last Name</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-sln-' + item.Id + '" value="' + escapeHtml(d.secondLastName) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Rank *</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-rank-' + item.Id + '">' + rankOptions(d.rankCode) + '</select>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Division *</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-div-' + item.Id + '">' + simpleOptions(divisions, "Select", d.division) + '</select>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Branch *</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-br-' + item.Id + '">' + branchOptions(d.branch) + '</select>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Tent</label>' +
+                  '<select class="hqpi-edit-select" id="hqpie-tent-' + item.Id + '">' + simpleOptions(tents, "Select", d.tentNumber) + '</select>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Primary Duty Full *</label>' +
+                  '<textarea class="hqpi-edit-textarea" id="hqpie-pdf-' + item.Id + '">' + escapeHtml(d.primaryDutyFull) + '</textarea>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Primary Duty Short *</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-pds-' + item.Id + '" value="' + escapeHtml(d.primaryDutyShort) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Phone Unclassified</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-pu-' + item.Id + '" value="' + escapeHtml(d.phoneUnclassified) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field">' +
+                  '<label class="hqpi-edit-label">Phone Classified</label>' +
+                  '<input class="hqpi-edit-input" id="hqpie-pc-' + item.Id + '" value="' + escapeHtml(d.phoneClassified) + '">' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Extra Duties</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(extraDuties, "hqpie-ed-" + item.Id, d.extraDuties) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Security Groups</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(securityGroups, "hqpie-sg-" + item.Id, d.securityGroups) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Distribution Lists</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(distributionLists, "hqpie-dl-" + item.Id, d.distributionLists) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Functional Mailboxes</label>' +
+                  '<div class="hqpi-multibox">' + checkedGroup(functionalMailboxes, "hqpie-fm-" + item.Id, d.functionalMailboxes) + '</div>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full">' +
+                  '<label class="hqpi-edit-label">Remarks</label>' +
+                  '<textarea class="hqpi-edit-textarea" id="hqpie-rem-' + item.Id + '">' + escapeHtml(d.remarks) + '</textarea>' +
+                '</div>' +
+
+                '<div class="hqpi-edit-field full" style="border-top:1px solid #d9e1ea;padding-top:14px;margin-top:4px;">' +
+                  '<label class="hqpi-edit-label">IKM SO Notes / Feedback to User</label>' +
+                  '<textarea class="hqpi-edit-textarea" id="hqpie-notes-' + item.Id + '">' + escapeHtml(d.approvalNotes) + '</textarea>' +
+                  '<div style="margin-top:10px;">' +
+                    '<label class="hqpi-edit-label" style="margin-bottom:8px;display:block;">Set Status</label>' +
+                    '<div class="hqpi-status-row">' +
+                      '<button class="hqpi-status-btn approve" data-action="approve" data-id="' + item.Id + '">Approve</button>' +
+                      '<button class="hqpi-status-btn reject" data-action="reject" data-id="' + item.Id + '">Reject</button>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
+
+              '</div>' +
+
+              '<div class="hqpi-save-msg" id="hqpi-msg-' + item.Id + '"></div>' +
+
+              '<div class="hqpi-edit-actions">' +
+                '<button class="hqpi-btn hqpi-btn-secondary hqpi-toggle-btn" data-id="' + item.Id + '">Cancel</button>' +
+                '<button class="hqpi-btn hqpi-btn-primary hqpi-save-btn" data-id="' + item.Id + '">Save Changes</button>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+
+      return mainRow + expandedRow;
+    }).join("");
+
+    content.innerHTML =
+      '<div class="hqpi-table-wrap">' +
+        '<table class="hqpi-table">' +
+          '<thead>' +
+            '<tr>' +
+              '<th>Person</th>' +
+              '<th>Rank</th>' +
+              '<th>Division</th>' +
+              '<th>Branch</th>' +
+              '<th>Duty</th>' +
+              '<th>Status</th>' +
+              '<th>Submitted</th>' +
+              '<th>Action</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody>' + rows + '</tbody>' +
+        '</table>' +
+      '</div>';
+
+    bindTableEvents();
+  }
+
+  function showError(msg) {
+    var content = container.querySelector("#hqpi-content");
+    if (content) {
+      content.innerHTML = '<div class="hqpi-error-box">' + escapeHtml(msg) + '</div>';
+    }
+  }
+
+  function bindTableEvents() {
+    container.querySelectorAll(".hqpi-toggle-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = parseInt(btn.getAttribute("data-id"), 10);
+        expandedId = expandedId === id ? null : id;
+        renderTable();
+      });
+    });
+
+    container.querySelectorAll(".hqpi-status-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = parseInt(btn.getAttribute("data-id"), 10);
+        var action = btn.getAttribute("data-action");
+        saveItem(id, action);
+      });
+    });
+
+    container.querySelectorAll(".hqpi-save-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = parseInt(btn.getAttribute("data-id"), 10);
+        saveItem(id, "save");
+      });
+    });
+  }
+
+  function readPanel(id) {
+    function v(selector) {
+      var el = container.querySelector(selector);
+      return el ? el.value.trim() : "";
+    }
+
+    function checks(cls) {
+      var out = [];
+      container.querySelectorAll("." + cls + ":checked").forEach(function (el) {
+        out.push(el.value);
+      });
+      return out;
+    }
+
+    var rankCode = v("#hqpie-rank-" + id);
+    var rank = ranks.filter(function (r) { return r.code === rankCode; })[0];
+
+    return {
+      firstName: cap(v("#hqpie-fn-" + id)),
+      middleName: cap(v("#hqpie-mn-" + id)),
+      lastName: upper(v("#hqpie-ln-" + id)),
+      secondLastName: upper(v("#hqpie-sln-" + id)),
+      rankCode: rankCode,
+      rankOrder: rank ? rank.order : 0,
+      division: v("#hqpie-div-" + id),
+      branch: v("#hqpie-br-" + id),
+      primaryDutyFull: norm(v("#hqpie-pdf-" + id)),
+      primaryDutyShort: upper(v("#hqpie-pds-" + id)),
+      phoneUnclassified: norm(v("#hqpie-pu-" + id)),
+      phoneClassified: norm(v("#hqpie-pc-" + id)),
+      tentNumber: v("#hqpie-tent-" + id),
+      remarks: norm(v("#hqpie-rem-" + id)),
+      approvalNotes: norm(v("#hqpie-notes-" + id)),
+      extraDuties: checks("hqpie-ed-" + id),
+      securityGroups: checks("hqpie-sg-" + id),
+      distributionLists: checks("hqpie-dl-" + id),
+      functionalMailboxes: checks("hqpie-fm-" + id)
+    };
+  }
+
+  function saveItem(id, action) {
+    var d = readPanel(id);
+    var msg = container.querySelector("#hqpi-msg-" + id);
+    var saveBtn = container.querySelector(".hqpi-save-btn[data-id='" + id + "']");
+
+    if (!d.firstName || !d.lastName || !d.rankCode || !d.division || !d.branch || !d.primaryDutyFull || !d.primaryDutyShort) {
+      if (msg) {
+        msg.textContent = "Please fill all required fields.";
+        msg.className = "hqpi-save-msg error";
+      }
+      return;
+    }
+
+    if (action === "reject" && !d.approvalNotes) {
+      if (msg) {
+        msg.textContent = "IKM SO notes are required when rejecting.";
+        msg.className = "hqpi-save-msg error";
+      }
+      return;
+    }
+
+    var exerciseEmail = buildEmail(d.firstName, d.lastName);
+    var displayName = buildDisplayName(d);
+    var title = buildTitle(d);
+
+    if (msg) {
+      msg.textContent = "";
+      msg.className = "hqpi-save-msg";
+    }
+
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+    }
+
+    getCurrentUser()
+      .then(function (user) {
+        var existing = allItems.filter(function (i) { return i.Id === id; })[0] || {};
+        var existingStatus = existing.SubmissionStatus || "Pending";
+
+        var finalStatus =
+          action === "approve" ? "Approved" :
+          action === "reject" ? "Rejected" :
+          existingStatus;
+
+        var payload = {
+          Title: title,
+          FirstName: d.firstName,
+          MiddleName: d.middleName,
+          LastName: d.lastName,
+          SecondLastName: d.secondLastName,
+          RankCode: d.rankCode,
+          RankOrder: d.rankOrder,
+          Division: d.division,
+          Branch: d.branch,
+          PrimaryDutyFull: d.primaryDutyFull,
+          PrimaryDutyShort: d.primaryDutyShort,
+          ExtraDuties: d.extraDuties.join("; "),
+          SecurityGroups: d.securityGroups.join("; "),
+          DistributionLists: d.distributionLists.join("; "),
+          FunctionalMailboxes: d.functionalMailboxes.join("; "),
+          PhoneUnclassified: d.phoneUnclassified,
+          PhoneClassified: d.phoneClassified,
+          TentNumber: d.tentNumber,
+          Remarks: d.remarks,
+          ExerciseEmail: exerciseEmail,
+          DisplayName: displayName,
+          UniqueKey: exerciseEmail.toLowerCase(),
+          ApprovalNotes: d.approvalNotes,
+          SubmissionStatus: finalStatus,
+          IsActive: finalStatus === "Approved" ? "Active" : "Inactive",
+          ApprovedBy: finalStatus === "Approved" ? user.name : "",
+          ApprovedOn: finalStatus === "Approved" ? new Date().toISOString() : null
+        };
+
+        return patchItem(id, payload);
+      })
+      .then(function () {
+        expandedId = null;
+
+        var savedStatus = container.querySelector("#hqpi-filter-status").value;
+        var savedDiv = container.querySelector("#hqpi-filter-division").value;
+        var savedBranch = container.querySelector("#hqpi-filter-branch").value;
+        var savedSearch = container.querySelector("#hqpi-search").value;
+
+        loadItems(function () {
+          var statusEl = container.querySelector("#hqpi-filter-status");
+          var divEl = container.querySelector("#hqpi-filter-division");
+          var branchEl = container.querySelector("#hqpi-filter-branch");
+          var searchEl = container.querySelector("#hqpi-search");
+
+          if (statusEl) statusEl.value = savedStatus;
+          if (divEl) divEl.value = savedDiv;
+          if (branchEl) branchEl.value = savedBranch;
+          if (searchEl) searchEl.value = savedSearch;
+
+          renderTable();
+        });
+      })
+      .catch(function (err) {
+        if (msg) {
+          msg.textContent = "Error: " + String(err);
+          msg.className = "hqpi-save-msg error";
+        }
+
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Changes";
+        }
+      });
+  }
+
+  function bindFilterEvents() {
+    [
+      "#hqpi-search",
+      "#hqpi-filter-division",
+      "#hqpi-filter-branch",
+      "#hqpi-filter-status"
+    ].forEach(function (selector) {
+      var el = container.querySelector(selector);
+      if (!el) return;
+
+      el.addEventListener("input", function () {
+        expandedId = null;
+        renderTable();
+      });
+
+      el.addEventListener("change", function () {
+        expandedId = null;
+        renderTable();
+      });
+    });
+
+    var refreshBtn = container.querySelector("#hqpi-refresh");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", function () {
+        expandedId = null;
+        loadItems();
+      });
+    }
+  }
+
+  renderShell();
+  bindFilterEvents();
+  loadItems();
+})();
+</script>

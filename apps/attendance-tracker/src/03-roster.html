@@ -1,0 +1,319 @@
+<!-- ============================================================================
+     HQ ATTENDANCE — ROSTER
+     Who is in the branch. A BSO maintains their own branch; G1 maintains any.
+     Requires hq-attendance-core.js in SiteAssets — see the application README.
+     ============================================================================ -->
+<script src="/your-site/SiteAssets/hq-attendance-core.js"></script>
+<div id="hqa-roster-webpart"></div>
+<script>
+(function () {
+  "use strict";
+  var container = document.getElementById("hqa-roster-webpart");
+  if (!container) return;
+
+  if (!window.HQA) {
+    container.innerHTML = '<div style="font-family:Segoe UI, Arial, sans-serif;padding:16px;' +
+      'background:#fff1f2;border:1px solid #fecaca;border-radius:8px;color:#8b1e1e;font-size:13px;">' +
+      '<b>hq-attendance-core.js did not load.</b><br>Upload it to this site\'s SiteAssets library and ' +
+      'check the path in the first line of this web part.</div>';
+    return;
+  }
+  var H = window.HQA;
+
+  var me = null, people = [], branches = [], editing = null, filterBranch = "";
+
+  /* ── styles ────────────────────────────────────────────────────────────── */
+  function styles() {
+    return '<style>'
+      + '#hqa-roster-webpart,#hqa-roster-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqa-roster-webpart{width:100%;color:#1d3557;}'
+      + '#hqa-roster-webpart .hqa-card{background:#fff;padding:22px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}'
+      + '#hqa-roster-webpart .hqa-title{font-size:14px;font-weight:700;margin:0 0 16px;border-left:4px solid #4ea8de;padding-left:10px;text-transform:uppercase;letter-spacing:.5px;}'
+      + '#hqa-roster-webpart .hqa-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;}'
+      + '#hqa-roster-webpart .hqa-who{font-size:12.5px;color:#475569;}'
+      + '#hqa-roster-webpart .hqa-who b{color:#1d3557;}'
+      + '#hqa-roster-webpart table{width:100%;border-collapse:collapse;font-size:13px;}'
+      + '#hqa-roster-webpart th{background:#f8fafc;text-align:left;padding:9px 10px;border-bottom:2px solid #d9e1ea;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:#475569;}'
+      + '#hqa-roster-webpart td{padding:9px 10px;border-bottom:1px solid #e5edf4;vertical-align:middle;}'
+      + '#hqa-roster-webpart tr:hover td{background:#f8fafc;}'
+      + '#hqa-roster-webpart .hqa-btn{border:0;border-radius:6px;padding:8px 15px;font-size:12.5px;font-weight:700;cursor:pointer;background:#1d3557;color:#fff;}'
+      + '#hqa-roster-webpart .hqa-btn:hover{background:#16304b;}'
+      + '#hqa-roster-webpart .hqa-btn-sec{background:#fff;color:#1d3557;border:1px solid #cbd5e1;}'
+      + '#hqa-roster-webpart .hqa-btn-sec:hover{background:#f8fafc;}'
+      + '#hqa-roster-webpart .hqa-btn-del{background:#fff;color:#8b1e1e;border:1px solid #f1b8b8;padding:5px 11px;font-size:12px;}'
+      + '#hqa-roster-webpart .hqa-btn-del:hover{background:#fff6f6;}'
+      + '#hqa-roster-webpart .hqa-btn-edit{background:#fff;color:#1d3557;border:1px solid #cbd5e1;padding:5px 11px;font-size:12px;margin-right:6px;}'
+      + '#hqa-roster-webpart .hqa-pill{display:inline-block;padding:2px 9px;border-radius:11px;font-size:11px;font-weight:700;}'
+      + '#hqa-roster-webpart .hqa-pill-in{background:#dcfce7;color:#166534;}'
+      + '#hqa-roster-webpart .hqa-pill-out{background:#f1f5f9;color:#475569;}'
+      + '#hqa-roster-webpart .hqa-msg{margin-top:12px;font-size:13px;font-weight:600;min-height:18px;}'
+      + '#hqa-roster-webpart .hqa-msg.err{color:#b91c1c;}'
+      + '#hqa-roster-webpart .hqa-msg.ok{color:#166534;}'
+      + '#hqa-roster-webpart .hqa-warn{background:#fef3c7;border:1px solid #fcd34d;color:#78350f;padding:11px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;}'
+      + '#hqa-roster-webpart .hqa-empty{padding:26px;text-align:center;color:#64748b;font-size:13px;}'
+      + '#hqa-roster-webpart .hqa-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 16px;margin-bottom:14px;}'
+      + '#hqa-roster-webpart .hqa-f{display:flex;flex-direction:column;gap:6px;}'
+      + '#hqa-roster-webpart .hqa-f label{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:#475569;}'
+      + '#hqa-roster-webpart input,#hqa-roster-webpart select{height:38px;border:1px solid #cbd5e1;border-radius:5px;padding:8px 10px;font-size:13px;color:#1f2937;background:#fff;}'
+      + '#hqa-roster-webpart .hqa-ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:1000;}'
+      + '#hqa-roster-webpart .hqa-ov.on{display:flex;}'
+      + '#hqa-roster-webpart .hqa-modal{background:#fff;border-radius:8px;border-top:4px solid #1d3557;max-width:760px;width:92%;max-height:90vh;overflow-y:auto;padding:24px;}'
+      + '#hqa-roster-webpart a:focus-visible,#hqa-roster-webpart button:focus-visible,'
+      + '#hqa-roster-webpart input:focus-visible,#hqa-roster-webpart select:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '@media (max-width:900px){#hqa-roster-webpart .hqa-grid{grid-template-columns:1fr 1fr;}}'
+      + '</style>';
+  }
+
+  function msg(text, kind) {
+    var el = container.querySelector("#hqa-msg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "hqa-msg" + (kind ? " " + kind : "");
+  }
+
+  /* ── load ──────────────────────────────────────────────────────────────── */
+  function loadPeople() {
+    var url = H.listUrl("roster") + "/items?$select=Id,Title,Branch,Rank,FirstName,Surname,Nation," +
+              "Telephone,PeStatus,EffFrom,EffTo,ChangeReason,IsActive&$filter=IsActive eq 1";
+    if (me.role === "BSO") url += " and Branch eq '" + H.odataStr(me.branch) + "'";
+    else if (filterBranch)  url += " and Branch eq '" + H.odataStr(filterBranch) + "'";
+    url += "&$orderby=Branch,Surname&$top=5000";
+    return H.getAll(url).then(function (rows) {
+      people = rows.map(H.rosterRowToPerson);
+    });
+  }
+
+  /* ── render ────────────────────────────────────────────────────────────── */
+  function render() {
+    var scope = me.role === "G1_MANAGER"
+      ? (filterBranch || "all branches")
+      : me.branch;
+
+    var h = styles() + '<div class="hqa-card">'
+      + '<h3 class="hqa-title">Roster &mdash; ' + H.esc(scope) + '</h3>';
+
+    if (H.referenceFailed()) {
+      h += '<div class="hqa-warn">The <b>Attendance Reference</b> list could not be read, so ranks, '
+         + 'nations and branches are empty. Check that the list exists and that you can read it.</div>';
+    }
+
+    h += '<div class="hqa-bar"><div class="hqa-who">Signed in as <b>' + H.esc(me.user.title || me.user.email) + '</b>'
+      + ' &middot; role <b>' + H.esc(me.role === "G1_MANAGER" ? "G1 manager" : "branch officer") + '</b>'
+      + (me.role === "BSO" ? ' &middot; branch <b>' + H.esc(me.branch) + '</b>' : '')
+      + '</div><div>';
+    if (me.role === "G1_MANAGER") {
+      h += '<select id="hqa-fbranch" style="margin-right:10px;"><option value="">All branches</option>';
+      branches.forEach(function (b) {
+        h += '<option value="' + H.esc(b.code) + '"' + (b.code === filterBranch ? ' selected' : '') + '>'
+           + H.esc(b.code) + '</option>';
+      });
+      h += '</select>';
+    }
+    h += '<button type="button" class="hqa-btn" id="hqa-add">Add person</button></div></div>';
+
+    if (!people.length) {
+      h += '<div class="hqa-empty">No one on the roster yet. <b>Add person</b> to start.</div>';
+    } else {
+      h += '<table><thead><tr><th>ID</th><th>Rank</th><th>Surname</th><th>Name</th><th>Nation</th>'
+         + '<th>Phone</th><th>PE status</th><th>Posting window</th><th style="width:150px;">Actions</th></tr></thead><tbody>';
+      people.forEach(function (p) {
+        var win = (p.effFrom || p.effTo)
+          ? H.esc((p.effFrom || "…") + " → " + (p.effTo || "…"))
+          : '<span style="color:#94a3b8;">open</span>';
+        h += '<tr>'
+          + '<td><code>' + H.esc(p.id) + '</code></td>'
+          + '<td>' + H.esc(p.rank) + '</td>'
+          + '<td><b>' + H.esc(p.surname) + '</b></td>'
+          + '<td>' + H.esc(p.name) + '</td>'
+          + '<td>' + H.esc(p.nation) + '</td>'
+          + '<td>' + H.esc(p.telephone) + '</td>'
+          + '<td><span class="hqa-pill ' + (H.isCurrent(p) ? 'hqa-pill-in' : 'hqa-pill-out') + '">'
+          + H.esc(p.peStatus) + '</span>'
+          + (p.changeReason ? '<div style="font-size:11px;color:#64748b;margin-top:3px;">' + H.esc(p.changeReason) + '</div>' : '')
+          + '</td>'
+          + '<td style="font-size:12px;">' + win + '</td>'
+          + '<td><button type="button" class="hqa-btn hqa-btn-edit" data-edit="' + p.itemId + '">Edit</button>'
+          + '<button type="button" class="hqa-btn hqa-btn-del" data-del="' + p.itemId + '">Remove</button></td>'
+          + '</tr>';
+      });
+      h += '</tbody></table>';
+      h += '<div style="margin-top:12px;font-size:12px;color:#64748b;">'
+         + people.filter(H.isCurrent).length + ' counted in strength &middot; '
+         + people.filter(H.isOutOfTop).length + ' out of ToP &middot; '
+         + people.length + ' total</div>';
+    }
+
+    h += '<div id="hqa-msg" class="hqa-msg"></div></div>';
+
+    /* the add/edit form */
+    h += '<div class="hqa-ov" id="hqa-ov" role="dialog" aria-modal="true" aria-labelledby="hqa-mt">'
+      + '<div class="hqa-modal"><h4 class="hqa-title" id="hqa-mt" style="margin-bottom:18px;">Person</h4>'
+      + '<div id="hqa-form"></div></div></div>';
+
+    container.innerHTML = h;
+    bind();
+  }
+
+  function formHtml(p) {
+    var R = H.ref();
+    function opts(list, sel, keyf, labf) {
+      var s = '<option value=""></option>';
+      list.forEach(function (x) {
+        var k = keyf(x);
+        s += '<option value="' + H.esc(k) + '"' + (k === sel ? ' selected' : '') + '>' + H.esc(labf(x)) + '</option>';
+      });
+      return s;
+    }
+    var peKinds = ["POSTED", "ATTACHED", "AUGMENTEE", "DETACHED", "POSTING OUT",
+                   "TRANSFERRED", "END OF TOUR", "RETIREMENT", "MEDICAL BOARD", "OTHER"];
+    var branchSel = p ? p.branch : (me.role === "BSO" ? me.branch : filterBranch);
+
+    return '<div class="hqa-grid">'
+      + fld("ID", '<input id="f-id" value="' + H.esc(p ? p.id : "") + '" placeholder="' + H.esc((branchSel || "BR") + "-1") + '">')
+      + fld("Branch", me.role === "BSO"
+          ? '<input id="f-branch" value="' + H.esc(me.branch) + '" readonly style="background:#f8fafc;">'
+          : '<select id="f-branch">' + opts(branches, branchSel, function (b) { return b.code; }, function (b) { return b.code + " — " + b.name; }) + '</select>')
+      + fld("Rank", '<select id="f-rank">' + opts(R.ranks, p ? p.rank : "", function (r) { return r.code; }, function (r) { return r.code + (r.label && r.label !== r.code ? " (" + r.label + ")" : ""); }) + '</select>')
+      + fld("Surname", '<input id="f-surname" value="' + H.esc(p ? p.surname : "") + '">')
+      + fld("First name", '<input id="f-name" value="' + H.esc(p ? p.name : "") + '">')
+      + fld("Nation", '<select id="f-nation">' + opts(R.nations, p ? p.nation : "", function (n) { return n.code; }, function (n) { return n.code; }) + '</select>')
+      + fld("Telephone", '<input id="f-tel" value="' + H.esc(p ? p.telephone : "") + '">')
+      + fld("PE status", '<select id="f-pe">' + peKinds.map(function (k) {
+            return '<option value="' + k + '"' + ((p ? p.peStatus : "POSTED") === k ? ' selected' : '') + '>' + k + '</option>';
+          }).join("") + '</select>')
+      + fld("Change reason", '<input id="f-reason" value="' + H.esc(p ? p.changeReason : "") + '" placeholder="only for out-of-ToP">')
+      + fld("Posted from", '<input id="f-from" type="date" value="' + H.esc(p ? p.effFrom : "") + '">')
+      + fld("Posted to", '<input id="f-to" type="date" value="' + H.esc(p ? p.effTo : "") + '">')
+      + '</div>'
+      + '<div style="font-size:12px;color:#64748b;margin-bottom:16px;line-height:1.6;">'
+      + '<b>Posting window.</b> Leave both empty for someone posted for the whole period. A date here '
+      + 'makes every day outside the window show as <code>N/A</code> instead of counting as present.<br>'
+      + '<b>PE status.</b> Only POSTED, ATTACHED and AUGMENTEE count in the strength. Every other value '
+      + 'removes the person from all counts and lists them by kind in the ToP remarks.</div>'
+      + '<div style="display:flex;justify-content:flex-end;gap:10px;">'
+      + '<button type="button" class="hqa-btn hqa-btn-sec" id="f-cancel">Cancel</button>'
+      + '<button type="button" class="hqa-btn" id="f-save">Save</button></div>'
+      + '<div id="f-msg" class="hqa-msg"></div>';
+  }
+  function fld(label, input) {
+    return '<div class="hqa-f"><label>' + H.esc(label) + '</label>' + input + '</div>';
+  }
+
+  /* ── actions ───────────────────────────────────────────────────────────── */
+  function openForm(p) {
+    editing = p || null;
+    container.querySelector("#hqa-form").innerHTML = formHtml(p);
+    container.querySelector("#hqa-mt").textContent = p ? ("Edit " + p.surname + " " + p.name) : "Add person";
+    container.querySelector("#hqa-ov").classList.add("on");
+    container.querySelector("#f-cancel").addEventListener("click", closeForm);
+    container.querySelector("#f-save").addEventListener("click", save);
+  }
+  function closeForm() {
+    container.querySelector("#hqa-ov").classList.remove("on");
+    editing = null;
+  }
+
+  function val(id) {
+    var el = container.querySelector("#" + id);
+    return el ? String(el.value || "").trim() : "";
+  }
+
+  function save() {
+    var p = {
+      Title: val("f-id"), Branch: val("f-branch"), Rank: val("f-rank"),
+      Surname: val("f-surname").toUpperCase(), FirstName: val("f-name"),
+      Nation: val("f-nation"), Telephone: val("f-tel"),
+      PeStatus: val("f-pe"), ChangeReason: val("f-reason"),
+      EffFrom: val("f-from") || null, EffTo: val("f-to") || null,
+      IsActive: true
+    };
+    if (!p.Title || !p.Branch || !p.Surname) {
+      setFormMsg("ID, branch and surname are required.", "err"); return;
+    }
+    if (p.EffFrom && p.EffTo && p.EffFrom > p.EffTo) {
+      setFormMsg("The posting window ends before it starts.", "err"); return;
+    }
+    /* A BSO cannot file someone into another branch, whatever the form says. */
+    if (me.role === "BSO" && p.Branch !== me.branch) {
+      setFormMsg("You can only add people to " + me.branch + ".", "err"); return;
+    }
+
+    setFormMsg("Saving…");
+    var dup = people.filter(function (x) { return x.id === p.Title && (!editing || x.itemId !== editing.itemId); });
+    if (dup.length) { setFormMsg("ID " + p.Title + " is already used in this branch.", "err"); return; }
+
+    var action = editing ? H.update("roster", editing.itemId, p) : H.create("roster", p);
+    action
+      .then(function () { closeForm(); return loadPeople(); })
+      .then(function () { render(); msg(editing ? "Updated." : "Added.", "ok"); })
+      .catch(function (e) { setFormMsg("Save failed: " + String(e), "err"); });
+  }
+  function setFormMsg(t, k) {
+    var el = container.querySelector("#f-msg");
+    if (el) { el.textContent = t; el.className = "hqa-msg" + (k ? " " + k : ""); }
+  }
+
+  /* Removing a person sets IsActive = No rather than deleting the row: their
+     attendance history stays readable and the weekly rows keep pointing somewhere.
+     G1 can delete outright from the list if a row was created by mistake. */
+  function removePerson(itemId) {
+    var p = people.filter(function (x) { return x.itemId === itemId; })[0];
+    if (!p) return;
+    if (!window.confirm("Remove " + p.rank + " " + p.surname + " " + p.name + " from the roster?\n\n"
+        + "They stop counting from today and disappear from the weekly sheet.\n"
+        + "Their recorded attendance is kept — this is not a deletion.\n\n"
+        + "For someone leaving, setting the PE status (POSTING OUT, END OF TOUR…) and a posting "
+        + "end date is usually better: it keeps them visible until the date passes.")) return;
+    msg("Removing…");
+    H.update("roster", itemId, { IsActive: false })
+      .then(loadPeople).then(function () { render(); msg("Removed from the roster.", "ok"); })
+      .catch(function (e) { msg("Failed: " + String(e), "err"); });
+  }
+
+  function bind() {
+    var add = container.querySelector("#hqa-add");
+    if (add) add.addEventListener("click", function () { openForm(null); });
+
+    var fb = container.querySelector("#hqa-fbranch");
+    if (fb) fb.addEventListener("change", function () {
+      filterBranch = this.value;
+      msg("Loading…");
+      loadPeople().then(function () { render(); }).catch(function (e) { msg(String(e), "err"); });
+    });
+
+    container.querySelectorAll("[data-edit]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var id = parseInt(b.getAttribute("data-edit"), 10);
+        openForm(people.filter(function (x) { return x.itemId === id; })[0]);
+      });
+    });
+    container.querySelectorAll("[data-del]").forEach(function (b) {
+      b.addEventListener("click", function () { removePerson(parseInt(b.getAttribute("data-del"), 10)); });
+    });
+
+    var ov = container.querySelector("#hqa-ov");
+    if (ov) ov.addEventListener("click", function (e) { if (e.target === ov) closeForm(); });
+  }
+
+  /* ── start ─────────────────────────────────────────────────────────────── */
+  container.innerHTML = styles() + '<div class="hqa-card"><div class="hqa-empty">Loading…</div></div>';
+
+  H.loadReference()
+    .then(function (R) { branches = R.branches.slice().sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); }); return H.whoAmI(); })
+    .then(function (who) {
+      me = who;
+      if (!me.role) {
+        container.innerHTML = styles() + '<div class="hqa-card"><h3 class="hqa-title">Roster</h3>'
+          + '<div class="hqa-warn"><b>You are not registered as a branch officer.</b><br>'
+          + 'Your account (' + H.esc(me.user.email || "unknown") + ') is not in the <b>Attendance Officers</b> list, '
+          + 'so this page does not know whose roster to show. Ask G1 to add you.</div></div>';
+        return;
+      }
+      return loadPeople().then(render);
+    })
+    .catch(function (e) {
+      container.innerHTML = styles() + '<div class="hqa-card"><h3 class="hqa-title">Roster</h3>'
+        + '<div class="hqa-warn">Could not start: ' + H.esc(String(e)) + '</div></div>';
+    });
+})();
+</script>

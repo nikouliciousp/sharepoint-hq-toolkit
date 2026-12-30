@@ -1,0 +1,529 @@
+<div id="hqp-alert-edit-webpart"></div>
+
+<script>
+(function(){
+
+var AREA_LIST = "AreaStatus";
+
+var FIELD_AREA = "AreaCode";
+var FIELD_STATUS = "AlertStatus";
+var FIELD_DRESS = "DressCode";
+var FIELD_NOTES = "Notes";
+var FIELD_DETAILS = "Details";
+
+var STATUS_OPTIONS = [
+  "ALPHA / LOW",
+  "BRAVO / MEDIUM",
+  "CHARLIE / SIGNIFICANT",
+  "DELTA / HIGH"
+];
+
+var DRESS_OPTIONS = ["0", "1", "2", "3"];
+
+var container = document.getElementById("hqp-alert-edit-webpart");
+if(!container) return;
+
+var areaItems = [];
+var areaEntityType = "";
+var currentId = null;
+
+function web(){
+  return _spPageContextInfo.webAbsoluteUrl;
+}
+
+function digest(){
+  return document.getElementById("__REQUESTDIGEST").value;
+}
+
+function escapeHtml(v){
+  if(v === null || v === undefined) return "";
+  return String(v)
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;")
+    .replace(/'/g,"&#039;");
+}
+
+function apiGet(url){
+  return new Promise(function(resolve,reject){
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function(){
+      if(xhr.status >= 200 && xhr.status < 300){
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        reject(xhr.responseText);
+      }
+    };
+
+    xhr.onerror = function(){
+      reject("Network error");
+    };
+
+    xhr.send();
+  });
+}
+
+function apiMerge(url, payload){
+  return new Promise(function(resolve,reject){
+    var xhr = new XMLHttpRequest();
+
+    xhr.open("POST", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+    xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+    xhr.setRequestHeader("X-RequestDigest", digest());
+    xhr.setRequestHeader("IF-MATCH", "*");
+    xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+
+    payload.__metadata = { type: areaEntityType };
+
+    xhr.onload = function(){
+      if(xhr.status === 204){
+        resolve();
+      } else {
+        reject(xhr.responseText);
+      }
+    };
+
+    xhr.onerror = function(){
+      reject("Network error");
+    };
+
+    xhr.send(JSON.stringify(payload));
+  });
+}
+
+function getEntityType(){
+  var url = web() +
+    "/_api/web/lists/getbytitle('" + AREA_LIST + "')" +
+    "?$select=ListItemEntityTypeFullName";
+
+  return apiGet(url).then(function(data){
+    areaEntityType = data.d.ListItemEntityTypeFullName;
+  });
+}
+
+function statusColor(status){
+  if(status === "ALPHA / LOW") return "#2e7d32";
+  if(status === "BRAVO / MEDIUM") return "#e6b800";
+  if(status === "CHARLIE / SIGNIFICANT") return "#d97706";
+  if(status === "DELTA / HIGH") return "#c62828";
+  return "#999999";
+}
+
+function dressColor(code){
+  code = String(code || "");
+  if(code === "0") return "#607d8b";
+  if(code === "1") return "#1976d2";
+  if(code === "2") return "#d97706";
+  if(code === "3") return "#c62828";
+  return "#999999";
+}
+
+function getAreaName(item){
+  return item[FIELD_AREA] || item.Title || "UNKNOWN AREA";
+}
+
+function sortAreas(a,b){
+  return getAreaName(a).localeCompare(getAreaName(b), undefined, { numeric:true });
+}
+
+function loadAreas(){
+  var url = web() +
+    "/_api/web/lists/getbytitle('" + AREA_LIST + "')/items" +
+    "?$select=Id,Title," +
+    FIELD_AREA + "," +
+    FIELD_STATUS + "," +
+    FIELD_DRESS + "," +
+    FIELD_NOTES + "," +
+    FIELD_DETAILS +
+    "&$top=5000";
+
+  return apiGet(url).then(function(data){
+    areaItems = data.d.results.sort(sortAreas);
+  });
+}
+
+function optionHtml(options, selected){
+  var html = "";
+
+  options.forEach(function(opt){
+    html += "<option value='" + escapeHtml(opt) + "'" + (opt === selected ? " selected" : "") + ">" + escapeHtml(opt) + "</option>";
+  });
+
+  return html;
+}
+
+function render(){
+  var html = `
+<style>
+#hqp-alert-edit-webpart{
+  font-family:"Segoe UI", Arial, sans-serif;
+  color:#1d3557;
+}
+
+#hqp-alert-edit-webpart .hqp-ase-title{
+  font-size:14px;
+  font-weight:700;
+  border-left:4px solid #4ea8de;
+  padding-left:10px;
+  margin-bottom:15px;
+  color:#1d3557;
+  letter-spacing:.5px;
+}
+
+#hqp-alert-edit-webpart .hqp-ase-card{
+  background:white;
+  padding:25px;
+  border-radius:8px;
+  border-top:4px solid #1d3557;
+  box-shadow:0 8px 20px rgba(0,0,0,0.06);
+}
+
+#hqp-alert-edit-webpart .hqp-ase-grid{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(130px,1fr));
+  gap:12px;
+}
+
+@media(max-width:900px){
+  #hqp-alert-edit-webpart .hqp-ase-grid{
+    grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  }
+}
+
+#hqp-alert-edit-webpart .hqp-ase-button{
+  border:1px solid #e5e7eb;
+  border-left:7px solid #999;
+  background:white;
+  border-radius:8px;
+  padding:14px;
+  cursor:pointer;
+  text-align:left;
+  width:100%;
+  box-sizing:border-box;
+  box-shadow:0 5px 14px rgba(0,0,0,.05);
+  transition:.15s ease;
+}
+
+#hqp-alert-edit-webpart .hqp-ase-button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 10px 22px rgba(0,0,0,.09);
+}
+
+#hqp-alert-edit-webpart .hqp-ase-area{
+  font-size:18px;
+  font-weight:900;
+  color:#1d3557;
+}
+
+#hqp-alert-edit-webpart .hqp-ase-status{
+  margin-top:7px;
+  font-size:12px;
+  font-weight:900;
+  text-transform:uppercase;
+}
+
+#hqp-alert-edit-webpart .hqp-ase-dress{
+  margin-top:10px;
+  display:inline-block;
+  color:white;
+  border-radius:999px;
+  padding:4px 10px;
+  font-size:13px;
+  font-weight:900;
+}
+
+#hqp-ase-modal{
+  position:fixed;
+  top:0;
+  left:0;
+  right:0;
+  bottom:0;
+  background:rgba(0,0,0,0.45);
+  display:none;
+  align-items:center;
+  justify-content:center;
+  z-index:99999;
+  padding:18px;
+}
+
+#hqp-ase-modal .hqp-ase-modal-box{
+  background:white;
+  width:min(760px,96vw);
+  max-height:88vh;
+  overflow:auto;
+  border-radius:8px;
+  box-shadow:0 30px 80px rgba(0,0,0,.35);
+}
+
+#hqp-ase-modal .hqp-ase-modal-head{
+  background:#1d3557;
+  color:white;
+  padding:18px 20px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+}
+
+#hqp-ase-modal .hqp-ase-modal-title{
+  font-size:20px;
+  font-weight:900;
+}
+
+#hqp-ase-modal .hqp-ase-close{
+  border:0;
+  background:#2d4b73;
+  color:white;
+  border-radius:6px;
+  padding:8px 11px;
+  cursor:pointer;
+  font-weight:900;
+}
+
+#hqp-ase-modal .hqp-ase-body{
+  padding:20px;
+}
+
+#hqp-ase-modal .hqp-ase-form-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:14px;
+}
+
+#hqp-ase-modal .hqp-ase-field{
+  margin-bottom:14px;
+}
+
+#hqp-ase-modal .hqp-ase-field label{
+  display:block;
+  font-size:12px;
+  font-weight:900;
+  color:#334155;
+  text-transform:uppercase;
+  margin-bottom:6px;
+}
+
+#hqp-ase-modal .hqp-ase-field select,
+#hqp-ase-modal .hqp-ase-field textarea{
+  width:100%;
+  box-sizing:border-box;
+  border:1px solid #cbd5e1;
+  border-radius:8px;
+  padding:10px;
+  font-family:"Segoe UI", Arial, sans-serif;
+  font-size:14px;
+}
+
+#hqp-ase-modal .hqp-ase-field textarea{
+  min-height:90px;
+  resize:vertical;
+}
+
+#hqp-ase-modal .hqp-ase-details{
+  min-height:130px !important;
+}
+
+#hqp-ase-modal .hqp-ase-actions{
+  display:flex;
+  justify-content:flex-end;
+  gap:10px;
+  margin-top:18px;
+}
+
+#hqp-ase-modal .hqp-ase-save{
+  border:0;
+  background:#1d3557;
+  color:white;
+  border-radius:8px;
+  padding:10px 16px;
+  font-weight:900;
+  cursor:pointer;
+}
+
+#hqp-ase-modal .hqp-ase-cancel{
+  border:0;
+  background:#e5e7eb;
+  color:#111827;
+  border-radius:8px;
+  padding:10px 16px;
+  font-weight:900;
+  cursor:pointer;
+}
+
+#hqp-ase-modal .hqp-ase-msg{
+  margin-top:12px;
+  font-size:13px;
+  font-weight:800;
+}
+
+      #hqp-alert-edit-webpart a:focus-visible,
+      #hqp-alert-edit-webpart button:focus-visible,
+      #hqp-alert-edit-webpart input:focus-visible,
+      #hqp-alert-edit-webpart select:focus-visible,
+      #hqp-alert-edit-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+`;
+
+  html += "<div class='hqp-ase-title'>ALERT STATUS EDIT</div>";
+  html += "<div class='hqp-ase-card'>";
+  html += "<div class='hqp-ase-grid'>";
+
+  areaItems.forEach(function(item){
+    var area = getAreaName(item);
+    var status = item[FIELD_STATUS] || "";
+    var dress = item[FIELD_DRESS] || "";
+
+    html += "<button type='button' class='hqp-ase-button' onclick='event.preventDefault(); event.stopPropagation(); hqpAseOpen(" + item.Id + "); return false;' style='border-left-color:" + statusColor(status) + "'>";
+    html += "<div class='hqp-ase-area'>" + escapeHtml(area) + "</div>";
+    html += "<div class='hqp-ase-status' style='color:" + statusColor(status) + "'>" + escapeHtml(status) + "</div>";
+    html += "<span class='hqp-ase-dress' style='background:" + dressColor(dress) + "'>DC " + escapeHtml(dress) + "</span>";
+    html += "</button>";
+  });
+
+  html += "</div>";
+  html += "</div>";
+
+  html += `
+<div id="hqp-ase-modal">
+  <div class="hqp-ase-modal-box">
+    <div class="hqp-ase-modal-head">
+      <div id="hqp-ase-modal-title" class="hqp-ase-modal-title"></div>
+      <button type="button" class="hqp-ase-close" onclick="event.preventDefault(); event.stopPropagation(); hqpAseClose(); return false;">X</button>
+    </div>
+    <div id="hqp-ase-modal-body" class="hqp-ase-body"></div>
+  </div>
+</div>
+`;
+
+  container.innerHTML = html;
+}
+
+window.hqpAseOpen = function(id){
+  var item = areaItems.find(function(x){ return x.Id === id; });
+  if(!item) return false;
+
+  currentId = id;
+
+  var area = getAreaName(item);
+  var status = item[FIELD_STATUS] || "";
+  var dress = String(item[FIELD_DRESS] || "");
+  var notes = item[FIELD_NOTES] || "";
+  var details = item[FIELD_DETAILS] || "";
+
+  document.getElementById("hqp-ase-modal-title").innerHTML = escapeHtml(area);
+
+  var html = "";
+
+  html += "<div class='hqp-ase-form-grid'>";
+
+  html += "<div class='hqp-ase-field'>";
+  html += "<label>Alert Status</label>";
+  html += "<select id='hqp-ase-edit-status'>";
+  html += optionHtml(STATUS_OPTIONS, status);
+  html += "</select>";
+  html += "</div>";
+
+  html += "<div class='hqp-ase-field'>";
+  html += "<label>Dress Code</label>";
+  html += "<select id='hqp-ase-edit-dress'>";
+  html += optionHtml(DRESS_OPTIONS, dress);
+  html += "</select>";
+  html += "</div>";
+
+  html += "</div>";
+
+  html += "<div class='hqp-ase-field'>";
+  html += "<label>Notes</label>";
+  html += "<textarea id='hqp-ase-edit-notes'>" + escapeHtml(notes) + "</textarea>";
+  html += "</div>";
+
+  html += "<div class='hqp-ase-field'>";
+  html += "<label>Area Details</label>";
+  html += "<textarea id='hqp-ase-edit-details' class='hqp-ase-details'>" + escapeHtml(details) + "</textarea>";
+  html += "</div>";
+
+  html += "<div class='hqp-ase-actions'>";
+  html += "<button type='button' class='hqp-ase-cancel' onclick='event.preventDefault(); event.stopPropagation(); hqpAseClose(); return false;'>Cancel</button>";
+  html += "<button type='button' class='hqp-ase-save' onclick='event.preventDefault(); event.stopPropagation(); hqpAseSave(); return false;'>Save</button>";
+  html += "</div>";
+
+  html += "<div id='hqp-ase-msg' class='hqp-ase-msg'></div>";
+
+  document.getElementById("hqp-ase-modal-body").innerHTML = html;
+  document.getElementById("hqp-ase-modal").style.display = "flex";
+
+  return false;
+};
+
+window.hqpAseClose = function(){
+  var modal = document.getElementById("hqp-ase-modal");
+  if(modal) modal.style.display = "none";
+  return false;
+};
+
+window.hqpAseSave = function(){
+  var msg = document.getElementById("hqp-ase-msg");
+
+  var status = document.getElementById("hqp-ase-edit-status").value;
+  var dress = document.getElementById("hqp-ase-edit-dress").value;
+  var notes = document.getElementById("hqp-ase-edit-notes").value;
+  var details = document.getElementById("hqp-ase-edit-details").value;
+
+  var payload = {};
+  payload[FIELD_STATUS] = status;
+  payload[FIELD_DRESS] = dress;
+  payload[FIELD_NOTES] = notes;
+  payload[FIELD_DETAILS] = details;
+
+  var url = web() +
+    "/_api/web/lists/getbytitle('" + AREA_LIST + "')/items(" + currentId + ")";
+
+  msg.style.color = "#334155";
+  msg.innerHTML = "Saving...";
+
+  apiMerge(url, payload)
+    .then(function(){
+      msg.style.color = "#166534";
+      msg.innerHTML = "Saved successfully.";
+      return loadAreas();
+    })
+    .then(function(){
+      hqpAseClose();
+      render();
+    })
+    .catch(function(err){
+      msg.style.color = "#b91c1c";
+      msg.innerHTML = "Save failed. Check permissions and internal column names.";
+      console.error(err);
+    });
+
+  return false;
+};
+
+function init(){
+  container.innerHTML = "<div style='font-family:Segoe UI, Arial, sans-serif;padding:12px;'>Loading alert status edit...</div>";
+
+  getEntityType()
+    .then(loadAreas)
+    .then(render)
+    .catch(function(err){
+      container.innerHTML =
+        "<div style='font-family:Segoe UI, Arial, sans-serif;color:#b91c1c;background:#fff1f2;border:1px solid #fecaca;padding:12px;border-radius:8px;'>" +
+        "<b>Alert Status edit failed.</b><br>Check list names, internal column names and permissions.<pre style='white-space:pre-wrap'>" +
+        escapeHtml(String(err)) +
+        "</pre></div>";
+    });
+}
+
+init();
+
+})();
+</script>

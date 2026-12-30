@@ -1,0 +1,1080 @@
+<div id="hqp-r2-submit-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-r2-submit-webpart");
+  if (!container) return;
+
+  /* ── notify(text, type) ──────────────────────────────────────────────────
+     The page's own message box, used instead of the browser's alert(). Built
+     from DOM nodes with inline styles so it needs no stylesheet of its own and
+     cannot collide with the host page. Closes on OK or Escape.
+     type: "info" (default) | "success" | "warn" | "error"                     */
+  function notify(text, type) {
+    var kind   = type || "info";
+    var colour = { info: "#1d3557", success: "#166534", warn: "#b45309", error: "#b91c1c" };
+    var title  = { info: "Notice", success: "Done",
+                   warn: "Check this first", error: "Something went wrong" };
+    var c = colour[kind] || colour.info;
+
+    var existing = document.getElementById("hqp-notify-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var ov = document.createElement("div");
+    ov.id = "hqp-notify-overlay";
+    ov.setAttribute("role", "alertdialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;" +
+      "align-items:center;justify-content:center;z-index:99999;padding:20px;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#fff;width:min(560px,96vw);border-radius:8px;overflow:hidden;" +
+      "box-shadow:0 24px 64px rgba(0,0,0,.3);font-family:'Segoe UI', Arial, sans-serif;";
+
+    var head = document.createElement("div");
+    head.textContent = title[kind] || title.info;
+    head.style.cssText = "background:" + c + ";color:#fff;padding:13px 17px;font-size:15px;font-weight:700;";
+
+    var body = document.createElement("div");
+    body.textContent = String(text);
+    body.style.cssText =
+      "padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;padding:0 20px 18px;";
+
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.style.cssText =
+      "border:0;background:" + c + ";color:#fff;border-radius:7px;padding:8px 18px;" +
+      "cursor:pointer;font-size:13px;font-weight:600;";
+    ok.onfocus = function () { ok.style.outline = "2px solid #4ea8de"; ok.style.outlineOffset = "2px"; };
+    ok.onblur  = function () { ok.style.outline = "none"; };
+
+    function closeNotify() {
+      document.removeEventListener("keydown", onNotifyKey);
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function onNotifyKey(e) { if (e.key === "Escape" || e.keyCode === 27) closeNotify(); }
+    ok.onclick = closeNotify;
+    document.addEventListener("keydown", onNotifyKey);
+
+    actions.appendChild(ok);
+    box.appendChild(head); box.appendChild(body); box.appendChild(actions);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+  var LIBRARY_TITLE = "R2 Submission Library";
+  var REGISTER_LIST_TITLE = "R2 Submission Register";
+  var MANAGER_EMAIL = "manager@cis.example-net.local";
+
+  var reportTypes = [
+    "ROUTINE","EVENT DRIVEN ASAP","DAILY","WEEKLY","ON ORDER"
+  ];
+
+  var branchOrControlCenterOptions = [
+    "G1","G2","G3","G3 AIR","G35","G4","G5","G6","G8","G9","F-T","GMED","GENG","HQ SPT","AOCC","MOCC","LEGAD","POLAD","INFLUENCE","PAO","C. STAFF",
+    "TOC","EMBC","JAGIC","CECC","INTEL-FC","LOGOPSEN",
+    "GBAD","AAVN","CIMIC","MP","SIGNAL","MILENG","IFS","PSYOPS","CSSIMED","ISTAR","RECCE","FP","POW","CBRN","CSS",
+    "1 DIV","2 DIV","3 DIV","4 DIV",
+    "1 RES BDE","2 RES BDE",
+    "COMPONENT CMD","CTF","HIGHER CORPS","JLSG","JFAC",
+    "COM","DCOM","COS","OPS","COMM","PLANS","SPT"
+  ];
+
+  var securityClassifications = [
+    "UNCLASSIFIED","RESTRICTED RELEASABLE TO PARTNERS","CONFIDENTIAL RELEASABLE TO PARTNERS","SECRET RELEASABLE TO PARTNERS"
+  ];
+
+  var currentEditItemId = null;
+  var registerListItemType = "";
+  var libraryListItemType = "";
+  var allRejectedItems = [];
+  var currentUser = {
+    login: "",
+    email: "",
+    displayName: "",
+    firstName: "",
+    lastName: "",
+    fullName: ""
+  };
+
+  function getWebUrl() {
+    return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || location.origin;
+  }
+
+  function getWebServerRelativeUrl() {
+    return (window._spPageContextInfo && _spPageContextInfo.webServerRelativeUrl) || "";
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function safeText(v) {
+    return String(v == null ? "" : v).trim();
+  }
+
+  function formatDate(value) {
+    if (!value) return "";
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return value;
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function renderOptions(values, placeholder) {
+    var html = '<option value="">' + escapeHtml(placeholder) + '</option>';
+    for (var i = 0; i < values.length; i++) {
+      html += '<option value="' + escapeHtml(values[i]) + '">' + escapeHtml(values[i]) + '</option>';
+    }
+    return html;
+  }
+
+  function toTitleCaseName(value) {
+    var v = safeText(value).toLowerCase();
+    if (!v) return "";
+    return v.charAt(0).toUpperCase() + v.slice(1);
+  }
+
+  function toUpperLastName(value) {
+    return safeText(value).toUpperCase();
+  }
+
+  function parseDisplayName(displayName) {
+    var clean = safeText(displayName).replace(/\s+/g, " ");
+    if (!clean) {
+      return {
+        firstName: "",
+        lastName: "",
+        fullName: ""
+      };
+    }
+
+    clean = clean.split(",")[0].trim();
+    var parts = clean.split(" ").filter(Boolean);
+
+    if (parts.length >= 2) {
+      var firstName = toTitleCaseName(parts[parts.length - 1]);
+      var lastName = toUpperLastName(parts[parts.length - 2]);
+      return {
+        firstName: firstName,
+        lastName: lastName,
+        fullName: safeText(lastName + " " + firstName)
+      };
+    }
+
+    return {
+      firstName: toTitleCaseName(clean),
+      lastName: "",
+      fullName: toTitleCaseName(clean)
+    };
+  }
+
+  function getFriendlyError(xhr, fallbackMessage) {
+    if (!xhr) return fallbackMessage || "Unknown error.";
+    if (xhr.status === 401 || xhr.status === 403) {
+      return "You do not have sufficient permissions to perform this action.";
+    }
+    return fallbackMessage || ("Operation failed. HTTP " + xhr.status);
+  }
+
+  function getOpenFileUrl(fileUrl) {
+    if (!fileUrl) return "#";
+    return fileUrl + (fileUrl.indexOf("?") > -1 ? "&" : "?") + "web=1";
+  }
+
+  function buildSubmissionId() {
+    var d = new Date();
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+    return "R2-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + d.getTime();
+  }
+
+  function getDigest() {
+    return new Promise(function (resolve, reject) {
+      var el = document.getElementById("__REQUESTDIGEST");
+      if (el && el.value) {
+        resolve(el.value);
+        return;
+      }
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", getWebUrl() + "/_api/contextinfo", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.GetContextWebInformation.FormDigestValue);
+          } catch (e) {
+            reject("Failed to parse request digest.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to get request digest."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while getting request digest.");
+      };
+      xhr.send();
+    });
+  }
+
+  function getCurrentUserProfile() {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", getWebUrl() + "/_api/web/currentuser?$select=Id,Title,Email,LoginName", true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            var u = data.d || {};
+            var parsed = parseDisplayName(u.Title || "");
+            currentUser = {
+              login: safeText(u.LoginName),
+              email: safeText(u.Email),
+              displayName: safeText(u.Title),
+              firstName: parsed.firstName,
+              lastName: parsed.lastName,
+              fullName: parsed.fullName || safeText(u.Title)
+            };
+            resolve(currentUser);
+          } catch (e) {
+            reject("Failed to parse current user profile.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load current user profile."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while loading current user profile.");
+      };
+      xhr.send();
+    });
+  }
+
+  function getListItemType(listTitle) {
+    return new Promise(function (resolve, reject) {
+      var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(listTitle).replace(/'/g, "%27") + "')?$select=ListItemEntityTypeFullName";
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve(data.d.ListItemEntityTypeFullName);
+          } catch (e) {
+            reject("Failed to parse list item type.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load list item type."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while loading list item type.");
+      };
+      xhr.send();
+    });
+  }
+
+  function getLibraryRootServerRelativeUrl() {
+    return getWebServerRelativeUrl().replace(/\/$/, "") + "/" + LIBRARY_TITLE;
+  }
+
+  function getSubmissionFolderServerRelativeUrl(submissionId) {
+    return getLibraryRootServerRelativeUrl() + "/" + submissionId;
+  }
+
+  function fileToArrayBuffer(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function (e) { resolve(e.target.result); };
+      reader.onerror = function () { reject("Failed to read file."); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function validateFile(file) {
+    if (!file) return null;
+
+    var name = (file.name || "").toLowerCase();
+    var maxSizeMb = 20;
+
+    if (name.slice(-4) !== ".pdf") {
+      return "Only PDF files are allowed.";
+    }
+
+    if (file.size > maxSizeMb * 1024 * 1024) {
+      return "File is too large. Maximum allowed size is 20 MB.";
+    }
+
+    return null;
+  }
+
+  function ensureFolderExists(folderServerRelativeUrl) {
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() + "/_api/web/folders/add('" + folderServerRelativeUrl.replace(/'/g, "''") + "')";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 409) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to create or access submission folder."));
+          }
+        };
+
+        xhr.onerror = function () {
+          reject("Network error while creating submission folder.");
+        };
+
+        xhr.send();
+      });
+    });
+  }
+
+  function getFileLibraryItem(fileServerRelativeUrl) {
+    return new Promise(function (resolve, reject) {
+      var url = getWebUrl() + "/_api/web/GetFileByServerRelativeUrl('" + fileServerRelativeUrl.replace(/'/g, "''") + "')/ListItemAllFields?$select=Id";
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", url, true);
+      xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            var data = JSON.parse(xhr.responseText);
+            resolve({ id: data.d.Id });
+          } catch (e) {
+            reject("Failed to parse library item info.");
+          }
+        } else {
+          reject(getFriendlyError(xhr, "Failed to load library item info."));
+        }
+      };
+      xhr.onerror = function () {
+        reject("Network error while loading library item info.");
+      };
+      xhr.send();
+    });
+  }
+
+  function uploadFileToLibrary(file, submissionId) {
+    var originalFileName = file.name || "document.pdf";
+    var folderUrl = getSubmissionFolderServerRelativeUrl(submissionId);
+
+    return ensureFolderExists(folderUrl)
+      .then(function () { return getDigest(); })
+      .then(function (digest) {
+        return fileToArrayBuffer(file).then(function (buffer) {
+          return new Promise(function (resolve, reject) {
+            var uploadUrl = getWebUrl() +
+              "/_api/web/GetFolderByServerRelativeUrl('" + folderUrl.replace(/'/g, "''") + "')" +
+              "/Files/add(url='" + originalFileName.replace(/'/g, "''") + "',overwrite=true)";
+
+            var xhr = new XMLHttpRequest();
+            xhr.open("POST", uploadUrl, true);
+            xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+            xhr.setRequestHeader("X-RequestDigest", digest);
+
+            xhr.onload = function () {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                try {
+                  var data = JSON.parse(xhr.responseText);
+                  var serverRelativeUrl = data.d.ServerRelativeUrl || (folderUrl + "/" + originalFileName);
+
+                  getFileLibraryItem(serverRelativeUrl).then(function (libInfo) {
+                    resolve({
+                      fileName: originalFileName,
+                      fileUrl: serverRelativeUrl,
+                      libraryItemId: libInfo.id
+                    });
+                  }, reject);
+                } catch (err) {
+                  reject("Failed to parse uploaded file response.");
+                }
+              } else {
+                reject(getFriendlyError(xhr, "Failed to upload PDF file."));
+              }
+            };
+
+            xhr.onerror = function () {
+              reject("Network error during PDF upload.");
+            };
+
+            xhr.send(buffer);
+          });
+        });
+      });
+  }
+
+  function deleteLibraryFile(fileServerRelativeUrl) {
+    if (!fileServerRelativeUrl) return Promise.resolve();
+
+    return getDigest().then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        var url = getWebUrl() + "/_api/web/GetFileByServerRelativeUrl('" + fileServerRelativeUrl.replace(/'/g, "''") + "')";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "DELETE");
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204 || xhr.status === 404) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to delete old PDF file."));
+          }
+        };
+
+        xhr.onerror = function () {
+          reject("Network error while deleting old PDF file.");
+        };
+
+        xhr.send();
+      });
+    });
+  }
+
+  function updateLibraryItemMetadata(fileServerRelativeUrl, payload) {
+    return getListItemType(LIBRARY_TITLE).then(function (typeName) {
+      libraryListItemType = typeName;
+      return getDigest();
+    }).then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        payload.__metadata = { type: libraryListItemType };
+
+        var url = getWebUrl() + "/_api/web/GetFileByServerRelativeUrl('" + fileServerRelativeUrl.replace(/'/g, "''") + "')/ListItemAllFields";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to update library metadata."));
+          }
+        };
+        xhr.onerror = function () {
+          reject("Network error while updating library metadata.");
+        };
+        xhr.send(JSON.stringify(payload));
+      });
+    });
+  }
+
+  function createRegisterItem(payload) {
+    return getListItemType(REGISTER_LIST_TITLE).then(function (typeName) {
+      registerListItemType = typeName;
+      return getDigest();
+    }).then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        payload.__metadata = { type: registerListItemType };
+
+        var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(REGISTER_LIST_TITLE).replace(/'/g, "%27") + "')/items";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to create register item."));
+          }
+        };
+        xhr.onerror = function () {
+          reject("Network error during register create.");
+        };
+
+        xhr.send(JSON.stringify(payload));
+      });
+    });
+  }
+
+  function updateRegisterItem(itemId, payload) {
+    return getListItemType(REGISTER_LIST_TITLE).then(function (typeName) {
+      registerListItemType = typeName;
+      return getDigest();
+    }).then(function (digest) {
+      return new Promise(function (resolve, reject) {
+        payload.__metadata = { type: registerListItemType };
+
+        var url = getWebUrl() + "/_api/web/lists/getbytitle('" + encodeURIComponent(REGISTER_LIST_TITLE).replace(/'/g, "%27") + "')/items(" + itemId + ")";
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+        xhr.setRequestHeader("Content-Type", "application/json;odata=verbose");
+        xhr.setRequestHeader("X-RequestDigest", digest);
+        xhr.setRequestHeader("IF-MATCH", "*");
+        xhr.setRequestHeader("X-HTTP-Method", "MERGE");
+
+        xhr.onload = function () {
+          if ((xhr.status >= 200 && xhr.status < 300) || xhr.status === 204) {
+            resolve();
+          } else {
+            reject(getFriendlyError(xhr, "Failed to update register item."));
+          }
+        };
+        xhr.onerror = function () {
+          reject("Network error during register update.");
+        };
+
+        xhr.send(JSON.stringify(payload));
+      });
+    });
+  }
+
+  function updateUserPreview() {
+    setText("#hqp-r2-drafter-firstname-preview", currentUser.firstName || "-");
+    setText("#hqp-r2-drafter-lastname-preview", currentUser.lastName || "-");
+    setText("#hqp-r2-drafter-fullname-preview", currentUser.fullName || currentUser.displayName || "-");
+    setText("#hqp-r2-drafter-email-preview", currentUser.email || "-");
+    setText("#hqp-r2-submittedby-preview", currentUser.login || "-");
+  }
+
+  function setText(selector, value) {
+    var el = container.querySelector(selector);
+    if (el) el.textContent = value;
+  }
+
+  function getEl(selector) {
+    return container.querySelector(selector);
+  }
+
+  function loadRejectedMine() {
+    var box = container.querySelector("#hqp-r2-my-rejected-content");
+    if (!box) return;
+
+    if (!currentUser.email) {
+      box.innerHTML = '<div class="hqp-error">Current user e-mail is not available.</div>';
+      return;
+    }
+
+    var emailEscaped = currentUser.email.replace(/'/g, "''");
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" + encodeURIComponent(REGISTER_LIST_TITLE).replace(/'/g, "%27") + "')" +
+      "/items?$top=5000" +
+      "&$select=Id,Title,SubmissionId,ReportType,DrafterFirstName,DrafterLastName,DrafterFullName,DrafterEmail,BranchOrControlCenter,SecurityClassification,ReportDate,DrafterRemarks,FileName,FileUrl,LibraryItemId,SubmittedByLogin,SubmittedAt,SubmissionStatus,ManagerRemarks,DecisionBy,DecisionDate" +
+      "&$filter=SubmissionStatus eq 'REJECTED' and DrafterEmail eq '" + emailEscaped + "'" +
+      "&$orderby=Modified desc";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allRejectedItems = (data.d && data.d.results) ? data.d.results : [];
+          renderRejectedMine();
+        } catch (e) {
+          renderRejectedMineError("Failed to parse rejected items.");
+        }
+      } else {
+        renderRejectedMineError(getFriendlyError(xhr, "Failed to load rejected items."));
+      }
+    };
+
+    xhr.onerror = function () {
+      renderRejectedMineError("Network error while loading rejected items.");
+    };
+
+    xhr.send();
+  }
+
+  function renderRejectedMineError(message) {
+    var box = container.querySelector("#hqp-r2-my-rejected-content");
+    if (box) {
+      box.innerHTML = '<div class="hqp-error">' + escapeHtml(message) + '</div>';
+    }
+  }
+
+  function renderRejectedMine() {
+    var box = container.querySelector("#hqp-r2-my-rejected-content");
+    if (!box) return;
+
+    if (!allRejectedItems.length) {
+      box.innerHTML = '<div class="hqp-empty">No rejected submissions found for your account.</div>';
+      return;
+    }
+
+    var html = "";
+    for (var i = 0; i < allRejectedItems.length; i++) {
+      var item = allRejectedItems[i];
+      html += ''
+        + '<div class="hqp-rejected-item">'
+        + '  <div class="hqp-rejected-main">'
+        + '    <div class="hqp-rejected-title"><a href="' + escapeHtml(getOpenFileUrl(item.FileUrl)) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(item.FileName || item.Title || "Untitled") + '</a></div>'
+        + '    <div class="hqp-rejected-meta">'
+        + '      <span><strong>Title:</strong> ' + escapeHtml(item.Title || "-") + '</span>'
+        + '      <span><strong>Report Type:</strong> ' + escapeHtml(item.ReportType || "-") + '</span>'
+        + '      <span><strong>Drafters Name:</strong> ' + escapeHtml(item.DrafterFullName || "-") + '</span>'
+        + '      <span><strong>Drafter E-mail:</strong> ' + escapeHtml(item.DrafterEmail || "-") + '</span>'
+        + '      <span><strong>Drafter:</strong> ' + escapeHtml(item.BranchOrControlCenter || "-") + '</span>'
+        + '      <span><strong>Decision By:</strong> ' + escapeHtml(item.DecisionBy || "-") + '</span>'
+        + '      <span><strong>Decision Date:</strong> ' + escapeHtml(formatDate(item.DecisionDate) || "-") + '</span>'
+        + '    </div>'
+        + '    <div class="hqp-manager-comments"><strong>Manager Remarks:</strong> ' + escapeHtml(item.ManagerRemarks || "-") + '</div>'
+        + '  </div>'
+        + '  <div class="hqp-rejected-actions"><button type="button" class="hqp-btn" data-edit-id="' + item.Id + '">Edit / Resubmit</button></div>'
+        + '</div>';
+    }
+
+    box.innerHTML = html;
+  }
+
+  function getItemById(id) {
+    for (var i = 0; i < allRejectedItems.length; i++) {
+      if (allRejectedItems[i].Id === id) return allRejectedItems[i];
+    }
+    return null;
+  }
+
+  function populateForm(item) {
+    getEl("#hqp-r2-title").value = item ? (item.Title || "") : "";
+    getEl("#hqp-r2-report-type").value = item ? (item.ReportType || "") : "";
+    getEl("#hqp-r2-branch-control").value = item ? (item.BranchOrControlCenter || "") : "";
+    getEl("#hqp-r2-classification").value = item ? (item.SecurityClassification || "") : "";
+    getEl("#hqp-r2-report-date").value = item && item.ReportDate ? String(item.ReportDate).substring(0, 10) : "";
+    getEl("#hqp-r2-drafter-remarks").value = item ? (item.DrafterRemarks || "") : "";
+    updateUserPreview();
+  }
+
+  function resetForm() {
+    currentEditItemId = null;
+    var form = getEl("#hqp-r2-form");
+    if (form) form.reset();
+    setText("#hqp-r2-form-message", "");
+    var msg = getEl("#hqp-r2-form-message");
+    if (msg) msg.className = "hqp-form-message";
+    setText("#hqp-r2-modal-title", "Submit R2 Report");
+    setText("#hqp-r2-file-label", "Upload PDF *");
+    var saveBtn = getEl("#hqp-r2-save-btn");
+    if (saveBtn) saveBtn.textContent = "Submit";
+    updateUserPreview();
+  }
+
+  function openNewModal() {
+    resetForm();
+    openModal();
+  }
+
+  function openEditMode(itemId) {
+    var item = getItemById(itemId);
+    if (!item) return;
+
+    if (safeText(item.DrafterEmail).toLowerCase() !== safeText(currentUser.email).toLowerCase()) {
+      notify("You are not allowed to resubmit this item.", "warn");
+      return;
+    }
+
+    currentEditItemId = itemId;
+    populateForm(item);
+    setText("#hqp-r2-modal-title", "Edit / Resubmit R2 Report");
+    setText("#hqp-r2-file-label", "Upload New PDF (optional)");
+    var saveBtn = getEl("#hqp-r2-save-btn");
+    if (saveBtn) saveBtn.textContent = "Resubmit";
+    openModal();
+  }
+
+  function openModal() {
+    var modal = getEl("#hqp-r2-modal");
+    if (!modal) {
+      notify("Submit dialog could not be opened.", "error");
+      return;
+    }
+    modal.style.display = "flex";
+    modal.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeModal() {
+    var modal = getEl("#hqp-r2-modal");
+    if (!modal) return;
+    modal.style.display = "none";
+    modal.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  }
+
+  function readFormData() {
+    return {
+      title: safeText(getEl("#hqp-r2-title").value),
+      reportType: safeText(getEl("#hqp-r2-report-type").value),
+      drafterFirstName: currentUser.firstName,
+      drafterLastName: currentUser.lastName,
+      drafterFullName: currentUser.fullName || currentUser.displayName,
+      drafterEmail: currentUser.email,
+      submittedByLogin: currentUser.login,
+      branchControl: safeText(getEl("#hqp-r2-branch-control").value),
+      classification: safeText(getEl("#hqp-r2-classification").value),
+      reportDate: safeText(getEl("#hqp-r2-report-date").value),
+      drafterRemarks: safeText(getEl("#hqp-r2-drafter-remarks").value),
+      file: getEl("#hqp-r2-file").files[0] || null
+    };
+  }
+
+  function validateForm(data) {
+    var errors = [];
+    if (!data.title) errors.push("Title is required.");
+    if (!data.reportType) errors.push("Type of Report is required.");
+    if (!data.drafterFullName) errors.push("Current SharePoint user full name is not available.");
+    if (!data.drafterEmail) errors.push("Current SharePoint user e-mail is not available.");
+    if (!data.submittedByLogin) errors.push("Current SharePoint login is not available.");
+    if (!data.branchControl) errors.push("Branch / Control Center is required.");
+    if (!data.classification) errors.push("Security Classification is required.");
+    if (!currentEditItemId && !data.file) errors.push("PDF file is required for new submission.");
+
+    var fileError = validateFile(data.file);
+    if (fileError) errors.push(fileError);
+
+    return errors;
+  }
+
+  function setMessage(text, type) {
+    var msg = getEl("#hqp-r2-form-message");
+    if (!msg) return;
+    msg.textContent = text || "";
+    msg.className = "hqp-form-message" + (type ? (" " + type) : "");
+  }
+
+  function setSaveState(disabled, text) {
+    var saveBtn = getEl("#hqp-r2-save-btn");
+    if (!saveBtn) return;
+    saveBtn.disabled = !!disabled;
+    if (text) saveBtn.textContent = text;
+  }
+
+  function saveSubmission() {
+    var data = readFormData();
+    var errors = validateForm(data);
+
+    if (errors.length) {
+      setMessage(errors.join(" "), "error");
+      return;
+    }
+
+    setMessage("", "");
+    setSaveState(true, currentEditItemId ? "Resubmitting..." : "Submitting...");
+
+    if (!currentEditItemId) {
+      var submissionId = buildSubmissionId();
+
+      uploadFileToLibrary(data.file, submissionId)
+        .then(function (fileInfo) {
+          return updateLibraryItemMetadata(fileInfo.fileUrl, {
+            Title: data.title,
+            SubmissionId: submissionId
+          }).then(function () {
+            return fileInfo;
+          });
+        })
+        .then(function (fileInfo) {
+          return createRegisterItem({
+            Title: data.title,
+            SubmissionId: submissionId,
+            ReportType: data.reportType,
+            DrafterFirstName: data.drafterFirstName,
+            DrafterLastName: data.drafterLastName,
+            DrafterFullName: data.drafterFullName,
+            DrafterEmail: data.drafterEmail,
+            BranchOrControlCenter: data.branchControl,
+            SecurityClassification: data.classification,
+            ReportDate: data.reportDate ? new Date(data.reportDate + "T00:00:00").toISOString() : null,
+            DrafterRemarks: data.drafterRemarks,
+            FileName: fileInfo.fileName,
+            FileUrl: fileInfo.fileUrl,
+            LibraryItemId: fileInfo.libraryItemId,
+            SubmittedByLogin: data.submittedByLogin,
+            SubmittedAt: new Date().toISOString(),
+            SubmissionStatus: "PENDING",
+            ManagerRemarks: "",
+            DecisionBy: "",
+            DecisionDate: null,
+            ManagerNotificationSent: "NO",
+            DecisionNotificationSent: "NO"
+          });
+        })
+        .then(function () {
+          setMessage("PDF submission created successfully.", "success");
+          setTimeout(function () {
+            closeModal();
+            resetForm();
+            loadRejectedMine();
+          }, 700);
+        })
+        .catch(function (err) {
+          setMessage(err && err.message ? err.message : String(err), "error");
+        })
+        .then(function () {
+          setSaveState(false, currentEditItemId ? "Resubmit" : "Submit");
+        });
+
+      return;
+    }
+
+    var item = getItemById(currentEditItemId);
+    if (!item) {
+      setMessage("Rejected item not found.", "error");
+      setSaveState(false, "Resubmit");
+      return;
+    }
+
+    if (safeText(item.DrafterEmail).toLowerCase() !== safeText(currentUser.email).toLowerCase()) {
+      setMessage("You are not allowed to resubmit this item.", "error");
+      setSaveState(false, "Resubmit");
+      return;
+    }
+
+    var promise;
+
+    if (data.file) {
+      var oldFileUrl = item.FileUrl || "";
+
+      promise = uploadFileToLibrary(data.file, item.SubmissionId)
+        .then(function (fileInfo) {
+          return updateLibraryItemMetadata(fileInfo.fileUrl, {
+            Title: data.title,
+            SubmissionId: item.SubmissionId
+          }).then(function () {
+            return fileInfo;
+          });
+        })
+        .then(function (fileInfo) {
+          return updateRegisterItem(item.Id, {
+            Title: data.title,
+            ReportType: data.reportType,
+            DrafterFirstName: data.drafterFirstName,
+            DrafterLastName: data.drafterLastName,
+            DrafterFullName: data.drafterFullName,
+            DrafterEmail: data.drafterEmail,
+            BranchOrControlCenter: data.branchControl,
+            SecurityClassification: data.classification,
+            ReportDate: data.reportDate ? new Date(data.reportDate + "T00:00:00").toISOString() : null,
+            DrafterRemarks: data.drafterRemarks,
+            FileName: fileInfo.fileName,
+            FileUrl: fileInfo.fileUrl,
+            LibraryItemId: fileInfo.libraryItemId,
+            SubmittedByLogin: data.submittedByLogin,
+            SubmittedAt: new Date().toISOString(),
+            SubmissionStatus: "PENDING",
+            ManagerRemarks: "",
+            DecisionBy: "",
+            DecisionDate: null,
+            ManagerNotificationSent: "NO",
+            DecisionNotificationSent: "NO"
+          }).then(function () {
+            return oldFileUrl;
+          });
+        })
+        .then(function (oldFile) {
+          return deleteLibraryFile(oldFile);
+        });
+    } else {
+      promise = updateRegisterItem(item.Id, {
+        Title: data.title,
+        ReportType: data.reportType,
+        DrafterFirstName: data.drafterFirstName,
+        DrafterLastName: data.drafterLastName,
+        DrafterFullName: data.drafterFullName,
+        DrafterEmail: data.drafterEmail,
+        BranchOrControlCenter: data.branchControl,
+        SecurityClassification: data.classification,
+        ReportDate: data.reportDate ? new Date(data.reportDate + "T00:00:00").toISOString() : null,
+        DrafterRemarks: data.drafterRemarks,
+        SubmittedByLogin: data.submittedByLogin,
+        SubmittedAt: new Date().toISOString(),
+        SubmissionStatus: "PENDING",
+        ManagerRemarks: "",
+        DecisionBy: "",
+        DecisionDate: null,
+        ManagerNotificationSent: "NO",
+        DecisionNotificationSent: "NO"
+      });
+    }
+
+    promise
+      .then(function () {
+        setMessage("PDF report resubmitted successfully.", "success");
+        setTimeout(function () {
+          closeModal();
+          resetForm();
+          loadRejectedMine();
+        }, 700);
+      })
+      .catch(function (err) {
+        setMessage(err && err.message ? err.message : String(err), "error");
+      })
+      .then(function () {
+        setSaveState(false, "Resubmit");
+      });
+  }
+
+  function render() {
+    container.innerHTML = ''
+      + '<style>'
+      + '#hqp-r2-submit-webpart,#hqp-r2-submit-webpart *{box-sizing:border-box;font-family:"Segoe UI", Arial, sans-serif;}'
+      + '#hqp-r2-submit-webpart{width:100%;}'
+      + '#hqp-r2-submit-webpart .hqp-section-title{font-size:14px;font-weight:700;margin:0 0 15px 0;border-left:4px solid #4ea8de;padding-left:10px;color:#1d3557;letter-spacing:.5px;text-transform:uppercase;}'
+      + '#hqp-r2-submit-webpart .hqp-card{background:#fff;padding:25px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 8px 20px rgba(0,0,0,.06);}'
+      + '#hqp-r2-submit-webpart .hqp-btn{min-width:130px;background:#1d3557;color:#fff;padding:10px 16px;border-radius:4px;border:none;cursor:pointer;font-size:12px;font-weight:700;text-transform:uppercase;position:relative;z-index:2;}'
+      + '#hqp-r2-submit-webpart .hqp-btn:hover{background:#274c77;}'
+      + '#hqp-r2-submit-webpart .hqp-btn:disabled{opacity:.65;cursor:not-allowed;}'
+      + '#hqp-r2-submit-webpart .hqp-btn-secondary{background:#6c757d;}'
+      + '#hqp-r2-submit-webpart .hqp-modal-backdrop{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(17,24,39,.35);display:none;align-items:center;justify-content:center;z-index:2147483647;padding:20px;}'
+      + '#hqp-r2-submit-webpart .hqp-modal{width:100%;max-width:1050px;max-height:92vh;overflow:auto;background:#fff;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 16px 40px rgba(0,0,0,.18);padding:24px;position:relative;}'
+      + '#hqp-r2-submit-webpart .hqp-modal-header{background:#1d3557;color:#fff;padding:14px 18px;border-radius:6px;text-align:center;font-size:20px;font-weight:700;margin-bottom:24px;}'
+      + '#hqp-r2-submit-webpart .hqp-form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px 20px;}'
+      + '#hqp-r2-submit-webpart .hqp-field{display:flex;flex-direction:column;gap:8px;}'
+      + '#hqp-r2-submit-webpart .hqp-field-full{grid-column:1 / -1;}'
+      + '#hqp-r2-submit-webpart .hqp-label{font-size:13px;font-weight:700;color:#1d3557;text-transform:uppercase;letter-spacing:.4px;}'
+      + '#hqp-r2-submit-webpart .hqp-input,#hqp-r2-submit-webpart .hqp-select,#hqp-r2-submit-webpart .hqp-textarea{width:100%;border:1px solid #cbd5e1;border-radius:4px;padding:10px 12px;font-size:14px;color:#1f2937;background:#fff;}'
+      + '#hqp-r2-submit-webpart .hqp-textarea{min-height:90px;resize:vertical;}'
+      + '#hqp-r2-submit-webpart .hqp-preview{background:#f8fafc;border:1px solid #d9e1ea;border-radius:8px;padding:14px;grid-column:1 / -1;}'
+      + '#hqp-r2-submit-webpart .hqp-preview-row{font-size:13px;color:#334155;line-height:1.6;}'
+      + '#hqp-r2-submit-webpart .hqp-preview-row strong{color:#1d3557;}'
+      + '#hqp-r2-submit-webpart .hqp-form-actions{margin-top:22px;display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;}'
+      + '#hqp-r2-submit-webpart .hqp-form-message{margin-top:14px;font-size:13px;min-height:18px;}'
+      + '#hqp-r2-submit-webpart .hqp-form-message.error{color:#b91c1c;}'
+      + '#hqp-r2-submit-webpart .hqp-form-message.success{color:#166534;}'
+      + '#hqp-r2-submit-webpart .hqp-rejected-list{display:flex;flex-direction:column;gap:12px;}'
+      + '#hqp-r2-submit-webpart .hqp-rejected-item{border:1px solid #d9e1ea;border-radius:8px;padding:14px 16px;background:#f8fafc;display:flex;justify-content:space-between;gap:16px;align-items:flex-start;}'
+      + '#hqp-r2-submit-webpart .hqp-rejected-title a{color:#1d3557;font-weight:700;text-decoration:none;}'
+      + '#hqp-r2-submit-webpart .hqp-rejected-title a:hover{text-decoration:underline;}'
+      + '#hqp-r2-submit-webpart .hqp-rejected-meta{display:flex;flex-wrap:wrap;gap:8px 18px;color:#4b5563;font-size:12px;margin-top:6px;}'
+      + '#hqp-r2-submit-webpart .hqp-manager-comments{margin-top:8px;font-size:12px;color:#475569;line-height:1.5;}'
+      + '#hqp-r2-submit-webpart .hqp-empty,#hqp-r2-submit-webpart .hqp-error{padding:18px;border-radius:6px;font-size:14px;}'
+      + '#hqp-r2-submit-webpart .hqp-empty{background:#f8fafc;border:1px solid #d9e1ea;color:#475569;}'
+      + '#hqp-r2-submit-webpart .hqp-error{background:#fff6f6;border:1px solid #f1b8b8;color:#8b1e1e;}'
+      + '@media (max-width:900px){#hqp-r2-submit-webpart .hqp-form-grid{grid-template-columns:1fr;}#hqp-r2-submit-webpart .hqp-rejected-item{flex-direction:column;}}'
+      + '#hqp-r2-submit-webpart a:focus-visible,#hqp-r2-submit-webpart button:focus-visible,#hqp-r2-submit-webpart input:focus-visible,#hqp-r2-submit-webpart select:focus-visible,#hqp-r2-submit-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}'
+      + '</style>'
+
+      + '<div class="hqp-section">'
+      + '  <h3 class="hqp-section-title">R2 Report Submission</h3>'
+      + '  <div class="hqp-card">'
+      + '    <button type="button" class="hqp-btn" id="hqp-r2-open-submit">Submit Report</button>'
+      + '  </div>'
+      + '</div>'
+
+      + '<div class="hqp-section" style="margin-top:18px;">'
+      + '  <h3 class="hqp-section-title">My Rejected Reports</h3>'
+      + '  <div class="hqp-card"><div id="hqp-r2-my-rejected-content" class="hqp-rejected-list"><div class="hqp-empty">Loading rejected submissions...</div></div></div>'
+      + '</div>'
+
+      + '<div class="hqp-modal-backdrop" id="hqp-r2-modal" aria-hidden="true">'
+      + '  <div class="hqp-modal" role="dialog" aria-modal="true">'
+      + '    <div class="hqp-modal-header" id="hqp-r2-modal-title">Submit R2 Report</div>'
+      + '    <form id="hqp-r2-form" onsubmit="return false;">'
+      + '      <div class="hqp-form-grid">'
+      + '        <div class="hqp-field"><label class="hqp-label">Title *</label><input type="text" class="hqp-input" id="hqp-r2-title"></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Type of Report *</label><select class="hqp-select" id="hqp-r2-report-type">' + renderOptions(reportTypes, "Select Type of Report") + '</select></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Drafter</label><select class="hqp-select" id="hqp-r2-branch-control">' + renderOptions(branchOrControlCenterOptions, "Select Value") + '</select></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Security Classification *</label><select class="hqp-select" id="hqp-r2-classification">' + renderOptions(securityClassifications, "Select Classification") + '</select></div>'
+      + '        <div class="hqp-field"><label class="hqp-label">Report Date</label><input type="date" class="hqp-input" id="hqp-r2-report-date"></div>'
+      + '        <div class="hqp-field hqp-field-full"><label class="hqp-label">Drafter Remarks</label><textarea class="hqp-textarea" id="hqp-r2-drafter-remarks"></textarea></div>'
+      + '        <div class="hqp-field hqp-field-full"><label class="hqp-label" id="hqp-r2-file-label">Upload PDF *</label><input type="file" class="hqp-input" id="hqp-r2-file" accept=".pdf,application/pdf"></div>'
+      + '        <div class="hqp-preview">'
+      + '          <div class="hqp-preview-row"><strong>Drafter First Name:</strong> <span id="hqp-r2-drafter-firstname-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Drafter Last Name:</strong> <span id="hqp-r2-drafter-lastname-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Drafter Full Name:</strong> <span id="hqp-r2-drafter-fullname-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Drafter E-mail:</strong> <span id="hqp-r2-drafter-email-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Submitted By Login:</strong> <span id="hqp-r2-submittedby-preview">-</span></div>'
+      + '          <div class="hqp-preview-row"><strong>Manager E-mail:</strong> ' + escapeHtml(MANAGER_EMAIL) + '</div>'
+      + '          <div class="hqp-preview-row"><strong>Initial Status:</strong> PENDING</div>'
+      + '        </div>'
+      + '      </div>'
+      + '      <div id="hqp-r2-form-message" class="hqp-form-message"></div>'
+      + '      <div class="hqp-form-actions">'
+      + '        <button type="button" class="hqp-btn hqp-btn-secondary" id="hqp-r2-cancel-btn">Cancel</button>'
+      + '        <button type="button" class="hqp-btn" id="hqp-r2-save-btn">Submit</button>'
+      + '      </div>'
+      + '    </form>'
+      + '  </div>'
+      + '</div>';
+  }
+
+  function bindEvents() {
+    container.onclick = function (e) {
+      var target = e.target;
+      if (!target) return;
+
+      if (target.id === "hqp-r2-open-submit") {
+        e.preventDefault();
+        e.stopPropagation();
+        openNewModal();
+        return;
+      }
+
+      if (target.id === "hqp-r2-cancel-btn") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeModal();
+        return;
+      }
+
+      if (target.id === "hqp-r2-save-btn") {
+        e.preventDefault();
+        e.stopPropagation();
+        saveSubmission();
+        return;
+      }
+
+      if (target.hasAttribute("data-edit-id")) {
+        e.preventDefault();
+        e.stopPropagation();
+        openEditMode(parseInt(target.getAttribute("data-edit-id"), 10));
+        return;
+      }
+
+      if (target.id === "hqp-r2-modal") {
+        closeModal();
+      }
+    };
+  }
+
+  function init() {
+    render();
+    bindEvents();
+
+    getCurrentUserProfile()
+      .then(function () {
+        updateUserPreview();
+        loadRejectedMine();
+      })
+      .catch(function (err) {
+        var text = err && err.message ? err.message : String(err);
+        notify(text, "error");
+        updateUserPreview();
+        renderRejectedMineError(text);
+      });
+  }
+
+  init();
+})();
+</script>

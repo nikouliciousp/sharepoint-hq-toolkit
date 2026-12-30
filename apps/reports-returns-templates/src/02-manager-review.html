@@ -1,0 +1,496 @@
+<!-- ============================================================
+     RRT — SCRIPT 2: MANAGER APPROVAL PORTAL v4
+     Page: rrt-manager
+     SharePoint Library: RRT_Templates
+     ============================================================ -->
+
+     <div id="hqp-rrt-manager-webpart"></div>
+
+     <script>
+     (function(){
+
+  /* ── notify(text, type) ──────────────────────────────────────────────────
+     The page's own message box, used instead of the browser's alert(). Built
+     from DOM nodes with inline styles so it needs no stylesheet of its own and
+     cannot collide with the host page. Closes on OK or Escape.
+     type: "info" (default) | "success" | "warn" | "error"                     */
+  function notify(text, type) {
+    var kind   = type || "info";
+    var colour = { info: "#1d3557", success: "#166534", warn: "#b45309", error: "#b91c1c" };
+    var title  = { info: "Notice", success: "Done",
+                   warn: "Check this first", error: "Something went wrong" };
+    var c = colour[kind] || colour.info;
+
+    var existing = document.getElementById("hqp-notify-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var ov = document.createElement("div");
+    ov.id = "hqp-notify-overlay";
+    ov.setAttribute("role", "alertdialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;" +
+      "align-items:center;justify-content:center;z-index:99999;padding:20px;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#fff;width:min(560px,96vw);border-radius:8px;overflow:hidden;" +
+      "box-shadow:0 24px 64px rgba(0,0,0,.3);font-family:'Segoe UI', Arial, sans-serif;";
+
+    var head = document.createElement("div");
+    head.textContent = title[kind] || title.info;
+    head.style.cssText = "background:" + c + ";color:#fff;padding:13px 17px;font-size:15px;font-weight:700;";
+
+    var body = document.createElement("div");
+    body.textContent = String(text);
+    body.style.cssText =
+      "padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;padding:0 20px 18px;";
+
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.style.cssText =
+      "border:0;background:" + c + ";color:#fff;border-radius:7px;padding:8px 18px;" +
+      "cursor:pointer;font-size:13px;font-weight:600;";
+    ok.onfocus = function () { ok.style.outline = "2px solid #4ea8de"; ok.style.outlineOffset = "2px"; };
+    ok.onblur  = function () { ok.style.outline = "none"; };
+
+    function closeNotify() {
+      document.removeEventListener("keydown", onNotifyKey);
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function onNotifyKey(e) { if (e.key === "Escape" || e.keyCode === 27) closeNotify(); }
+    ok.onclick = closeNotify;
+    document.addEventListener("keydown", onNotifyKey);
+
+    actions.appendChild(ok);
+    box.appendChild(head); box.appendChild(body); box.appendChild(actions);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+     /* =========================================================
+        CONFIG
+     ========================================================= */
+     var SITE_URL = "";   /* leave empty — the page resolves its own site */
+     var LIBRARY  = "RRT_Templates";
+
+     /* ══════════════════════════════════════════════════════════════════════════════
+        REFERENCE DATA — ⚠️ these values also exist in 01-submit-template.html and
+        03-approved-templates.html. A value added or renamed here must be changed in those
+        too, or this page will filter on something the form never writes. That is exactly
+        how one area code drifted between the form and the views and went unnoticed.
+        ══════════════════════════════════════════════════════════════════════════════ */
+     var TEMPLATE_OWNERS = [
+       "G1","G2","G3","G3 AIR","G35","G4","G5","G6","G8","G9",
+       "F-T","GMED","GENG","HQ SPT","AOCC","MOCC","LEGAD","POLAD",
+       "INFLUENCE","PAO","C. STAFF"
+     ];
+     var REPORT_TYPES = ["ROUTINE","EVENT DRIVEN ASAP","DAILY","WEEKLY","ON ORDER"];
+     var DIRECTIONS   = ["INCOMING","OUTGOING"];
+     var AREAS        = ["TOC","EMBC","JAGIC","CECC","INTEL-FC","LOGOPSEN","MAIN","REAR","EXCON"];
+
+     var F = {
+       reportName:"ReportName", abbreviation:"Abbreviation", type:"TypeOfReport",
+       reference:"Reference", owner:"TemplateOwner", direction:"ReportDirection",
+       drafter:"Drafter", receiver:"Receiver", responses:"Responses",
+       auth:"ApprovalAuthority", draftDeadline:"DraftersDeadline",
+       fwdSuspense:"ReceiversSuspense", method:"SendReceiveMethod",
+       area:"Area", security:"SecurityClassification",
+       status:"TemplateStatus", comments:"ManagerComments",
+       version:"TemplateVersion", isCurrent:"IsCurrent",
+       approvalDate:"ApprovalDate", rejectionDate:"RejectionDate"
+     };
+
+     var S_APPROVED = "APPROVED";
+     var S_REJECTED = "REJECTED";
+
+     /* =========================================================
+        STATE
+     ========================================================= */
+     var container=document.getElementById("hqp-rrt-manager-webpart");
+     if(!container) return;
+     var items=[],entityType="",current=null;
+
+     /* =========================================================
+        HELPERS
+     ========================================================= */
+     function web(){
+       /* Resolve from the page, like the rest of the repository, so the fragment works on
+          any site without editing. SITE_URL is only a fallback outside SharePoint context. */
+       return (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) || SITE_URL || location.origin;
+     }
+     function digest(){return document.getElementById("__REQUESTDIGEST").value;}
+     function esc(v){if(v==null)return "";return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");}
+     function fileUrl(item){
+       /* FileRef is already server-relative ("/site/Library/file.docx"). Returning it as-is
+          lets the browser resolve it against the current host, so the link follows the
+          deployment instead of pointing at whichever host was hardcoded here. */
+       return item.FileRef||"";
+     }
+     function filterOptHtml(arr){
+       return "<option value=''>ALL</option>"+arr.map(function(v){
+         return "<option value='"+esc(v)+"'>"+esc(v)+"</option>";
+       }).join("");
+     }
+     function typeKey(t){
+       if(!t) return "other";
+       return t.toLowerCase().replace(/\s+/g,"-").replace(/[^a-z-]/g,"");
+     }
+     function secKey(s){
+       if(!s) return "unc";
+       if(s.indexOf("SECRET")>=0) return "sec";
+       if(s.indexOf("CONFIDENTIAL")>=0) return "con";
+       if(s.indexOf("RESTRICTED")>=0) return "res";
+       return "unc";
+     }
+     function msgEl(id,type,text){
+       var el=document.getElementById(id);if(!el)return;
+       el.style.color={error:"#b91c1c",success:"#166534",info:"#1d4ed8"}[type]||"#334155";
+       el.innerHTML=text;
+     }
+     function infoBox(label,val){
+       return "<div class='ibox'><div class='ibox-t'>"+esc(label)+"</div><div class='ibox-v'>"+esc(val||"—")+"</div></div>";
+     }
+     function apiGet(url){return new Promise(function(res,rej){var x=new XMLHttpRequest();x.open("GET",url,true);x.setRequestHeader("Accept","application/json;odata=verbose");x.onload=function(){if(x.status>=200&&x.status<300){try{res(JSON.parse(x.responseText));}catch(e){rej(e);}}else rej("HTTP "+x.status);};x.onerror=function(){rej("Network error");};x.send();});}
+     function apiMerge(url,payload,et){return new Promise(function(res,rej){payload.__metadata={type:et};var x=new XMLHttpRequest();x.open("POST",url,true);x.setRequestHeader("Accept","application/json;odata=verbose");x.setRequestHeader("Content-Type","application/json;odata=verbose");x.setRequestHeader("X-RequestDigest",digest());x.setRequestHeader("IF-MATCH","*");x.setRequestHeader("X-HTTP-Method","MERGE");x.onload=function(){if(x.status===204)res();else rej("HTTP "+x.status+": "+x.responseText);};x.onerror=function(){rej("Network error");};x.send(JSON.stringify(payload));});}
+     function apiDel(url){
+       return new Promise(function(res,rej){
+         var x=new XMLHttpRequest();x.open("POST",url,true);
+         x.setRequestHeader("X-RequestDigest",digest());
+         x.setRequestHeader("IF-MATCH","*");
+         x.setRequestHeader("X-HTTP-Method","DELETE");
+         x.onload=function(){(x.status===200||x.status===204)?res():rej("HTTP "+x.status);};
+         x.onerror=function(){rej("Network error");};x.send();
+       });
+     }
+
+     function getEntityType(){return apiGet(web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')?$select=ListItemEntityTypeFullName").then(function(d){entityType=d.d.ListItemEntityTypeFullName;});}
+
+     /* =========================================================
+        LOAD — PENDING only
+     ========================================================= */
+     function load(){
+       var fields="Id,Title,FileRef,FileLeafRef,Author/Title,"+Object.values(F).join(",");
+       var url=web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items?$select="+fields+"&$expand=Author&$filter="+F.status+" eq 'PENDING'&$orderby=Modified desc&$top=5000";
+       return apiGet(url).then(function(d){items=d.d.results;});
+     }
+
+     /* =========================================================
+        RENDER
+     ========================================================= */
+     function render(){
+       container.innerHTML=getStyles()+buildMain()+buildModal();
+       renderRows(items);
+     }
+
+     function buildMain(){
+       var h="<div class='mgr-title'>TEMPLATE APPROVAL MANAGER</div>";
+       h+="<div class='mgr-card'>";
+       h+="<div class='mgr-toolbar'>";
+       h+="<div class='mgr-filter-group'><span class='mgr-filter-label'>Type</span><select class='mgr-filter' onchange='mgrFilter()' id='mgr-ftype'>"+filterOptHtml(REPORT_TYPES)+"</select></div>";
+       h+="<div class='mgr-filter-group'><span class='mgr-filter-label'>Owner</span><select class='mgr-filter' onchange='mgrFilter()' id='mgr-fowner'>"+filterOptHtml(TEMPLATE_OWNERS)+"</select></div>";
+       h+="<div class='mgr-filter-group'><span class='mgr-filter-label'>Direction</span><select class='mgr-filter' onchange='mgrFilter()' id='mgr-fdir'>"+filterOptHtml(DIRECTIONS)+"</select></div>";
+       h+="<div class='mgr-filter-group'><span class='mgr-filter-label'>Area</span><select class='mgr-filter' onchange='mgrFilter()' id='mgr-farea'>"+filterOptHtml(AREAS)+"</select></div>";
+       h+="<div class='mgr-filter-group'><span class='mgr-filter-label'>Search</span><input class='mgr-search' id='mgr-fsrch' placeholder='Name, abbr...' oninput='mgrFilter()'></div>";
+       h+="</div>";
+       h+="<div class='mgr-countbar'><span class='mgr-count' id='mgr-count'></span>"+"<button type='button' class='mgr-reset' onclick='mgrResetAll()' title='Delete every template — use at the start of a new exercise'>Reset library</button></div>";
+       h+="<div class='mgr-table-wrap'>";
+       h+="<table class='mgr-table'><thead><tr>";
+       h+="<th>Report Name</th><th>Abbr.</th><th>Owner</th><th>Type</th><th>Direction</th>";
+       h+="<th>Area</th><th>Security</th><th>Submitted By</th><th>File</th><th>Review</th>";
+       h+="</tr></thead><tbody id='mgr-tbody'></tbody></table></div></div>";
+       return h;
+     }
+
+     function renderRows(list){
+       var tbody=document.getElementById("mgr-tbody");
+       var cnt=document.getElementById("mgr-count");
+       if(!tbody) return;
+       if(cnt) cnt.innerHTML=list.length+" template"+(list.length!==1?"s":"")+" pending review";
+       if(!list.length){
+         tbody.innerHTML="<tr><td colspan='10' style='padding:18px;color:#64748b;text-align:center;'>No pending templates.</td></tr>";
+         return;
+       }
+       var h="";
+       list.forEach(function(item){
+         h+="<tr>";
+         h+="<td><b>"+esc(item[F.reportName])+"</b></td>";
+         h+="<td>"+esc(item[F.abbreviation])+"</td>";
+         h+="<td>"+esc(item[F.owner])+"</td>";
+         h+="<td><span class='type-badge t-"+typeKey(item[F.type])+"'>"+esc(item[F.type])+"</span></td>";
+         h+="<td><span class='dir-badge "+(item[F.direction]==="INCOMING"?"dir-in":"dir-out")+"'>"+esc(item[F.direction])+"</span></td>";
+         h+="<td>"+esc(item[F.area])+"</td>";
+         h+="<td><span class='sec-badge s-"+secKey(item[F.security])+"'>"+esc(item[F.security])+"</span></td>";
+         h+="<td>"+esc(item.Author?item.Author.Title:"")+"</td>";
+         h+="<td><a class='link' href='"+fileUrl(item)+"' target='_blank'>Open</a></td>";
+         h+="<td><span class='link' onclick='mgrOpen("+item.Id+")'>&#128269; Review</span></td>";
+         h+="</tr>";
+       });
+       tbody.innerHTML=h;
+     }
+
+     window.mgrFilter=function(){
+       var tp=(document.getElementById("mgr-ftype")||{value:""}).value;
+       var ow=(document.getElementById("mgr-fowner")||{value:""}).value;
+       var di=(document.getElementById("mgr-fdir")||{value:""}).value;
+       var ar=(document.getElementById("mgr-farea")||{value:""}).value;
+       var q=((document.getElementById("mgr-fsrch")||{}).value||"").toLowerCase();
+       renderRows(items.filter(function(i){
+         if(tp&&i[F.type]!==tp) return false;
+         if(ow&&i[F.owner]!==ow) return false;
+         if(di&&i[F.direction]!==di) return false;
+         if(ar&&i[F.area]!==ar) return false;
+         if(q&&[i[F.reportName],i[F.abbreviation],i[F.owner],i[F.area]].join(" ").toLowerCase().indexOf(q)<0) return false;
+         return true;
+       }));
+     };
+
+     /* =========================================================
+        REVIEW MODAL
+     ========================================================= */
+     window.mgrOpen=function(id){
+       current=items.find(function(x){return x.Id===id;}); if(!current) return;
+       var h="";
+
+       /* Info grid */
+       h+="<div class='ibox-grid'>";
+       h+=infoBox("Template Owner",current[F.owner]);
+       h+=infoBox("Type",current[F.type]);
+       h+=infoBox("Direction",current[F.direction]);
+       h+=infoBox("Reference",current[F.reference]);
+       h+=infoBox("Area",current[F.area]);
+       h+=infoBox("Security",current[F.security]);
+       h+=infoBox("Responses",current[F.responses]);
+       h+=infoBox("Approval Authority",current[F.auth]);
+       h+=infoBox("Drafters Deadline",current[F.draftDeadline]);
+       h+=infoBox("Fwd Suspense",current[F.fwdSuspense]);
+       h+=infoBox("Method",current[F.method]);
+       h+=infoBox("Version",current[F.version]);
+       h+="</div>";
+
+       /* Drafter / Receiver pills */
+       h+="<div class='dr-pills-wrap'>";
+       h+="<div class='dr-pills-col'>";
+       h+="<div class='dr-pills-title'>Drafter(s)</div>";
+       h+="<div class='pills'>";
+       var drafters=(current[F.drafter]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+       if(drafters.length){
+         drafters.forEach(function(d){h+="<span class='pill-d'>D: "+esc(d)+"</span>";});
+       } else { h+="<span style='color:#64748b;font-size:12px;'>None</span>"; }
+       h+="</div></div>";
+       h+="<div class='dr-pills-col'>";
+       h+="<div class='dr-pills-title'>Receiver(s)</div>";
+       h+="<div class='pills'>";
+       var receivers=(current[F.receiver]||"").split(",").map(function(s){return s.trim();}).filter(Boolean);
+       if(receivers.length){
+         receivers.forEach(function(r){h+="<span class='pill-r'>R: "+esc(r)+"</span>";});
+       } else { h+="<span style='color:#64748b;font-size:12px;'>None</span>"; }
+       h+="</div></div>";
+       h+="</div>";
+
+       /* File */
+       h+="<div class='review-section'>";
+       h+="<div class='review-section-title'>Template File</div>";
+       h+="<a class='link' href='"+fileUrl(current)+"' target='_blank'>&#128196; "+esc(current.FileLeafRef)+"</a>";
+       h+="</div>";
+
+       /* Comments */
+       h+="<div class='review-section'>";
+       h+="<div class='review-section-title'>Manager Comments <span style='color:#b91c1c;font-size:11px;font-weight:400;'>(required for rejection — visible to submitter)</span></div>";
+       h+="<textarea id='mgr-comments' placeholder='Enter review comments here...' style='width:100%;min-height:90px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:6px;padding:8px;font-family:Segoe UI, Arial, sans-serif;font-size:13px;resize:vertical;'></textarea>";
+       h+="</div>";
+
+       h+="<div class='review-actions'>";
+       h+="<button type='button' class='btn-delete' onclick='mgrDelete()'>&#128465; Delete</button>";
+       h+="<button type='button' class='btn-reject' onclick='mgrReject()'>&#10006; Reject</button>";
+       h+="<button type='button' class='btn-approve' onclick='mgrApprove()'>&#10004; Approve</button>";
+       h+="</div>";
+       h+="<div id='mgr-msg' style='margin-top:10px;font-size:13px;font-weight:600;min-height:18px;'></div>";
+
+       document.getElementById("mgr-modal-title").innerHTML=esc(current[F.reportName])+" <span style='font-size:12px;opacity:.7;font-weight:400;'>"+esc(current[F.abbreviation])+"</span>";
+       document.getElementById("mgr-modal-body").innerHTML=h;
+       document.getElementById("mgr-modal").style.display="flex";
+     };
+     window.mgrClose=function(){document.getElementById("mgr-modal").style.display="none";};
+
+     /* =========================================================
+        APPROVE / REJECT
+     ========================================================= */
+     window.mgrApprove=function(){
+       if(!current) return;
+       var comments=(document.getElementById("mgr-comments").value||"").trim();
+       if(!confirm("Approve: "+current[F.reportName]+"?")) return;
+       msgEl("mgr-msg","info","Approving...");
+       var p={};
+       p[F.status]=S_APPROVED;
+       p[F.comments]=comments;
+       p[F.approvalDate]=new Date().toISOString();
+       p[F.isCurrent]=true;
+       apiMerge(web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items("+current.Id+")",p,entityType)
+         .then(function(){msgEl("mgr-msg","success","&#10004; Approved.");return load();})
+         .then(function(){setTimeout(function(){mgrClose();render();},1200);})
+         .catch(function(err){msgEl("mgr-msg","error","Failed.");console.error("[RRT Mgr]",err);});
+     };
+
+     /* =========================================================
+        DELETE — one template, or the whole library
+
+        There is no sequence counter in this application: templates are identified by branch,
+        type and date, not by a running number. A deletion therefore leaves no gap to account
+        for and nothing to step back — the row and its file simply go.
+
+        The library is a document library, so deleting the list item deletes the uploaded file
+        with it; there is no orphaned document left behind.
+     ========================================================= */
+     window.mgrDelete=function(){
+       if(!current) return;
+       var name=current[F.reportName]||("item "+current.Id);
+       if(!confirm("DELETE \""+name+"\" ?\n\n"
+                 + "The template record and its uploaded file are both removed.\n"
+                 + "This cannot be undone.\n\n"
+                 + "To send it back to the owner for correction instead, use Reject.")) return;
+       msgEl("mgr-msg","info","Deleting...");
+       apiDel(web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items("+current.Id+")")
+         .then(function(){msgEl("mgr-msg","success","&#10004; Deleted.");return load();})
+         .then(function(){setTimeout(function(){mgrClose();render();},1200);})
+         .catch(function(err){msgEl("mgr-msg","error","Delete failed.");console.error("[RRT Mgr]",err);});
+     };
+
+     /* Clears the library for a new exercise. Deletes EVERY template — pending, approved and
+        rejected — not only what this page lists, which is filtered to pending. Asks twice, the
+        second time for a typed confirmation, and names the count before anything is removed. */
+     window.mgrResetAll=function(){
+       msgEl("mgr-msg","info","Counting...");
+       var listUrl=web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items";
+       apiGet(listUrl+"?$select=Id&$top=5000")
+         .then(function(d){
+           var rows=(d.d&&d.d.results)?d.d.results:[];
+           if(!rows.length){notify("The library is already empty.","info");msgEl("mgr-msg","","");return null;}
+           if(!confirm("Delete ALL "+rows.length+" template(s) and their files?\n\n"
+                     + "This covers pending, approved and rejected templates — not only the ones "
+                     + "listed on this page.\n\nUse this at the start of a new exercise.")){
+             msgEl("mgr-msg","","");return null;
+           }
+           if(prompt("This cannot be undone.\n\nType RESET to confirm:")!=="RESET"){
+             notify("Not reset.","info");msgEl("mgr-msg","","");return null;
+           }
+           msgEl("mgr-msg","info","Deleting "+rows.length+" template(s)...");
+           /* One at a time: hundreds of parallel DELETEs get throttled, and a partial failure
+              is easier to reason about when the order is known. */
+           return rows.reduce(function(chain,r){
+             return chain.then(function(){return apiDel(listUrl+"("+r.Id+")");});
+           },Promise.resolve()).then(function(){return rows.length;});
+         })
+         .then(function(n){
+           if(n==null)return;
+           msgEl("mgr-msg","success","&#10004; Deleted "+n+" template(s).");
+           return load().then(function(){setTimeout(render,1200);});
+         })
+         .catch(function(err){
+           msgEl("mgr-msg","error","Reset failed — some templates may already be deleted. Reload and check.");
+           console.error("[RRT Mgr]",err);
+         });
+     };
+
+     window.mgrReject=function(){
+       if(!current) return;
+       var comments=(document.getElementById("mgr-comments").value||"").trim();
+       if(!comments){msgEl("mgr-msg","error","Comments are required for rejection.");return;}
+       if(!confirm("Reject: "+current[F.reportName]+"?")) return;
+       msgEl("mgr-msg","info","Rejecting...");
+       var p={};
+       p[F.status]=S_REJECTED;
+       p[F.comments]=comments;
+       p[F.rejectionDate]=new Date().toISOString();
+       p[F.isCurrent]=false;
+       apiMerge(web()+"/_api/web/lists/getbytitle('"+LIBRARY+"')/items("+current.Id+")",p,entityType)
+         .then(function(){msgEl("mgr-msg","success","Rejected.");return load();})
+         .then(function(){setTimeout(function(){mgrClose();render();},1400);})
+         .catch(function(err){msgEl("mgr-msg","error","Failed.");console.error("[RRT Mgr]",err);});
+     };
+
+     /* =========================================================
+        STYLES
+     ========================================================= */
+     function getStyles(){
+       return "<style>"+
+       "#hqp-rrt-manager-webpart{font-family:'Segoe UI', Arial, sans-serif;color:#1d3557;}"+
+       "#hqp-rrt-manager-webpart .mgr-title{font-size:14px;font-weight:700;border-left:4px solid #4ea8de;padding-left:10px;margin-bottom:14px;color:#1d3557;}"+
+       "#hqp-rrt-manager-webpart .mgr-card{background:#fff;padding:20px;border-radius:8px;border-top:4px solid #1d3557;box-shadow:0 4px 14px rgba(0,0,0,.07);}"+
+       "#hqp-rrt-manager-webpart .mgr-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;}"+
+       "#hqp-rrt-manager-webpart .mgr-filter-group{display:flex;flex-direction:column;gap:3px;}"+
+       "#hqp-rrt-manager-webpart .mgr-filter-label{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.4px;}"+
+       "#hqp-rrt-manager-webpart .mgr-filter,#hqp-rrt-manager-webpart .mgr-search{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;font-size:12px;min-width:120px;}"+
+       "#hqp-rrt-manager-webpart .mgr-count{font-size:12px;color:#64748b;margin-bottom:10px;}"+
+       "#hqp-rrt-manager-webpart .mgr-table-wrap{overflow:auto;max-height:480px;border:1px solid #e5e7eb;border-radius:6px;}"+
+       "#hqp-rrt-manager-webpart .mgr-table{width:100%;border-collapse:collapse;font-size:12px;}"+
+       "#hqp-rrt-manager-webpart .mgr-table thead tr th{position:sticky;top:0;z-index:2;background:#f8fafc;color:#334155;font-weight:700;font-size:11px;text-transform:uppercase;padding:9px 10px;border-bottom:2px solid #e5e7eb;white-space:nowrap;}"+
+       "#hqp-rrt-manager-webpart .mgr-table td{padding:9px 10px;border-bottom:1px solid #f1f5f9;vertical-align:middle;}"+
+       "#hqp-rrt-manager-webpart .mgr-table tbody tr:hover{background:#f8fafc;}"+
+       "#hqp-rrt-manager-webpart .type-badge,#hqp-rrt-manager-webpart .dir-badge,#hqp-rrt-manager-webpart .sec-badge{border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;display:inline-block;white-space:nowrap;}"+
+       "#hqp-rrt-manager-webpart .t-routine{background:#dbeafe;color:#1e40af;}"+
+       "#hqp-rrt-manager-webpart .t-event-driven-asap{background:#fee2e2;color:#991b1b;}"+
+       "#hqp-rrt-manager-webpart .t-daily{background:#dcfce7;color:#166534;}"+
+       "#hqp-rrt-manager-webpart .t-weekly{background:#ede9fe;color:#6d28d9;}"+
+       "#hqp-rrt-manager-webpart .t-on-order{background:#fef3c7;color:#92400e;}"+
+       "#hqp-rrt-manager-webpart .dir-in{background:#e0f2fe;color:#0369a1;}"+
+       "#hqp-rrt-manager-webpart .dir-out{background:#fce7f3;color:#9d174d;}"+
+       "#hqp-rrt-manager-webpart .s-unc{background:#dcfce7;color:#166534;}"+
+       "#hqp-rrt-manager-webpart .s-res{background:#fef3c7;color:#92400e;}"+
+       "#hqp-rrt-manager-webpart .s-con{background:#ede9fe;color:#6d28d9;}"+
+       "#hqp-rrt-manager-webpart .s-sec{background:#fee2e2;color:#991b1b;}"+
+       "#hqp-rrt-manager-webpart .link{color:#2d78b7;cursor:pointer;font-weight:600;text-decoration:none;font-size:12px;}"+
+       "#mgr-modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:99999;padding:24px 16px;overflow-y:auto;}"+
+       "#mgr-modal .mgr-mbox{background:#fff;width:min(1000px,96vw);border-radius:8px;box-shadow:0 24px 64px rgba(0,0,0,.3);}"+
+       "#mgr-modal .mgr-mhead{background:#1d3557;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;border-radius:8px 8px 0 0;}"+
+       "#mgr-modal .mgr-mtitle{font-size:17px;font-weight:700;}"+
+       "#mgr-modal .mgr-mclose{border:0;background:#2d4b73;color:#fff;border-radius:6px;padding:6px 11px;cursor:pointer;font-weight:700;}"+
+       "#mgr-modal .mgr-mbody{padding:18px;}"+
+       "#mgr-modal .ibox-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin-bottom:14px;}"+
+       "#mgr-modal .ibox{background:#f8fafc;border:1px solid #e5e7eb;border-radius:7px;padding:9px;}"+
+       "#mgr-modal .ibox-t{font-size:10px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:3px;}"+
+       "#mgr-modal .ibox-v{font-size:13px;font-weight:700;color:#111827;}"+
+       "#mgr-modal .dr-pills-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;}"+
+       "#mgr-modal .dr-pills-title{font-size:12px;font-weight:700;color:#1d3557;text-transform:uppercase;margin-bottom:6px;border-left:3px solid #4ea8de;padding-left:7px;}"+
+       "#mgr-modal .pills{display:flex;flex-wrap:wrap;gap:5px;}"+
+       "#mgr-modal .pill-d{background:#dcfce7;color:#166534;border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;}"+
+       "#mgr-modal .pill-r{background:#dbeafe;color:#1e40af;border-radius:5px;padding:3px 9px;font-size:12px;font-weight:600;}"+
+       "#mgr-modal .review-section{margin-top:14px;}"+
+       "#mgr-modal .review-section-title{font-size:13px;font-weight:700;border-left:4px solid #4ea8de;padding-left:8px;margin-bottom:8px;color:#1d3557;}"+
+       "#mgr-modal .link{color:#2d78b7;font-weight:600;text-decoration:none;font-size:13px;}"+
+       "#mgr-modal .review-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}"+
+       "#mgr-modal .btn-approve{border:0;background:#166534;color:#fff;border-radius:7px;padding:9px 18px;font-weight:700;cursor:pointer;font-size:13px;}"+
+       "#mgr-modal .btn-approve:hover{background:#14532d;}"+
+       "#mgr-modal .btn-reject{border:0;background:#b91c1c;color:#fff;border-radius:7px;padding:9px 18px;font-weight:700;cursor:pointer;font-size:13px;}"+
+       "#mgr-modal .btn-reject:hover{background:#991b1b;}"+
+       "#mgr-modal .btn-delete{border:1px solid #f1b8b8;background:#fff;color:#8b1e1e;border-radius:7px;padding:9px 18px;font-weight:700;cursor:pointer;font-size:13px;margin-right:auto;}"+
+       "#mgr-modal .btn-delete:hover{background:#fff6f6;border-color:#e59a9a;}"+
+       "#hqp-rrt-manager-webpart .mgr-countbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;}"+
+       "#hqp-rrt-manager-webpart .mgr-countbar .mgr-count{margin-bottom:0;}"+
+       "#hqp-rrt-manager-webpart .mgr-reset{border:1px solid #f1b8b8;background:#fff;color:#8b1e1e;border-radius:6px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;}"+
+       "#hqp-rrt-manager-webpart .mgr-reset:hover{background:#fff6f6;}"+
+       "#hqp-rrt-manager-webpart a:focus-visible,#hqp-rrt-manager-webpart button:focus-visible,#hqp-rrt-manager-webpart input:focus-visible,#hqp-rrt-manager-webpart select:focus-visible,#hqp-rrt-manager-webpart textarea:focus-visible{outline:2px solid #4ea8de;outline-offset:2px;}</style>";
+     }
+
+     function buildModal(){
+       return "<div id='mgr-modal'><div class='mgr-mbox'><div class='mgr-mhead'><div id='mgr-modal-title' class='mgr-mtitle'></div><button type='button' class='mgr-mclose' onclick='mgrClose()'>&#x2715; Close</button></div><div id='mgr-modal-body' class='mgr-mbody'></div></div></div>";
+     }
+
+     /* =========================================================
+        BOOT
+     ========================================================= */
+     function init(){
+       container.innerHTML="<div style='font-family:Segoe UI, Arial, sans-serif;padding:14px;color:#64748b;'>&#9203; Loading approval manager...</div>";
+       getEntityType().then(load).then(render).catch(function(err){
+         container.innerHTML="<div style='font-family:Segoe UI, Arial, sans-serif;color:#b91c1c;background:#fff1f2;border:1px solid #fecaca;padding:14px;border-radius:8px;'><b>&#9888; Manager portal failed.</b><br><pre style='font-size:11px;white-space:pre-wrap;'>"+esc(String(err))+"</pre></div>";
+       });
+     }
+     init();
+
+     })();
+     </script>

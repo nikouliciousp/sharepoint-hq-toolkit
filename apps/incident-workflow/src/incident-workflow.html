@@ -1,0 +1,994 @@
+<style>
+    :root {
+      --hq-bg: #0b1320;
+      --hq-panel: #142033;
+      --hq-panel-2: #1a2940;
+      --hq-card: #1f324d;
+      --hq-card-hover: #274062;
+      --hq-line: #3c5d82;
+      --hq-accent: #7fb4ff;
+      --hq-accent-2: #b7d4ff;
+      --hq-text: #eef4ff;
+      --hq-muted: #b6c6dc;
+      --hq-success: #6fd3a1;
+      --hq-warning: #ffd27a;
+      --hq-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+      --hq-radius: 18px;
+      --hq-radius-sm: 12px;
+      --hq-max: 1380px;
+    }
+
+    #hqp-incident-workflow-webpart,
+    #hqp-incident-workflow-webpart * {
+      box-sizing: border-box;
+    }
+
+    #hqp-incident-workflow-webpart {
+      margin: 0;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background:
+        radial-gradient(circle at top right, rgba(127,180,255,0.12), transparent 22%),
+        linear-gradient(180deg, #09111b 0%, #0c1522 100%);
+      color: var(--hq-text);
+      line-height: 1.5;
+      border-radius: 20px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-page {
+      max-width: var(--hq-max);
+      margin: 0 auto;
+      padding: 22px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-hero {
+      background: linear-gradient(135deg, rgba(22,34,54,0.98), rgba(15,26,42,0.95));
+      border: 1px solid var(--hq-line);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: var(--hq-shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    #hqp-incident-workflow-webpart .hq-hero::after {
+      content: "";
+      position: absolute;
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(127,180,255,0.18), transparent 68%);
+      right: -70px;
+      top: -70px;
+      pointer-events: none;
+    }
+
+    #hqp-incident-workflow-webpart .hq-eyebrow {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(127,180,255,0.35);
+      background: rgba(127,180,255,0.08);
+      color: var(--hq-accent-2);
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    #hqp-incident-workflow-webpart h1,
+    #hqp-incident-workflow-webpart h2,
+    #hqp-incident-workflow-webpart h3,
+    #hqp-incident-workflow-webpart h4,
+    #hqp-incident-workflow-webpart p {
+      margin-top: 0;
+    }
+
+    #hqp-incident-workflow-webpart h1 {
+      font-size: clamp(1.9rem, 3vw, 3rem);
+      margin-bottom: 10px;
+      line-height: 1.15;
+    }
+
+    #hqp-incident-workflow-webpart .hq-lead {
+      max-width: 980px;
+      color: var(--hq-muted);
+      font-size: 1.02rem;
+      margin-bottom: 22px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-hero-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    #hqp-incident-workflow-webpart .hq-rule-box,
+    #hqp-incident-workflow-webpart .hq-summary-box {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(127,180,255,0.18);
+      border-radius: var(--hq-radius);
+      padding: 18px;
+      backdrop-filter: blur(4px);
+    }
+
+    #hqp-incident-workflow-webpart .hq-rule-box h3,
+    #hqp-incident-workflow-webpart .hq-summary-box h3 {
+      font-size: 1rem;
+      color: var(--hq-accent-2);
+      margin-bottom: 10px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-mnemonic {
+      font-size: clamp(1.1rem, 2vw, 1.5rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--hq-text);
+      margin-bottom: 10px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-mnemonic span {
+      color: var(--hq-accent);
+      display: inline-block;
+      min-width: 1.2ch;
+    }
+
+    #hqp-incident-workflow-webpart .hq-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-chip {
+      padding: 7px 10px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      color: var(--hq-accent-2);
+      background: rgba(127,180,255,0.1);
+      border: 1px solid rgba(127,180,255,0.2);
+    }
+
+    #hqp-incident-workflow-webpart section {
+      margin-top: 26px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-section-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: end;
+      margin-bottom: 14px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-section-head p {
+      color: var(--hq-muted);
+      max-width: 860px;
+      margin-bottom: 0;
+    }
+
+    #hqp-incident-workflow-webpart .hq-centers-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-center-card {
+      background: linear-gradient(180deg, var(--hq-card), #1a2b42);
+      border: 1px solid var(--hq-line);
+      border-radius: var(--hq-radius);
+      padding: 18px;
+      box-shadow: var(--hq-shadow);
+      cursor: pointer;
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+      text-align: left;
+      color: inherit;
+      min-height: 170px;
+      width: 100%;
+    }
+
+    #hqp-incident-workflow-webpart .hq-center-card:hover,
+    #hqp-incident-workflow-webpart .hq-center-card:focus-visible {
+      transform: translateY(-2px);
+      background: linear-gradient(180deg, var(--hq-card-hover), #213754);
+      border-color: var(--hq-accent);
+      outline: none;
+    }
+
+    #hqp-incident-workflow-webpart .hq-center-code {
+      font-size: 0.8rem;
+      color: var(--hq-accent-2);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-center-card h3 {
+      margin-bottom: 8px;
+      font-size: 1.08rem;
+      color: #fff;
+    }
+
+    #hqp-incident-workflow-webpart .hq-center-card p {
+      color: var(--hq-muted);
+      font-size: 0.95rem;
+      margin-bottom: 14px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-center-card .hq-tag-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    #hqp-incident-workflow-webpart .hq-tag {
+      font-size: 0.78rem;
+      padding: 6px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.04);
+      color: var(--hq-accent-2);
+    }
+
+    #hqp-incident-workflow-webpart .hq-branch-boxes {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-branch-box {
+      background: linear-gradient(180deg, #17263b, #132133);
+      border: 1px solid var(--hq-line);
+      border-radius: var(--hq-radius);
+      padding: 18px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-branch-box h3 {
+      color: var(--hq-accent-2);
+      margin-bottom: 10px;
+      font-size: 1rem;
+    }
+
+    #hqp-incident-workflow-webpart .hq-branch-box p,
+    #hqp-incident-workflow-webpart .hq-branch-box li {
+      color: var(--hq-muted);
+      font-size: 0.95rem;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-shell {
+      margin-top: 8px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flowchart-diagram {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-node {
+      width: min(840px, 100%);
+      background: linear-gradient(180deg, var(--hq-panel), var(--hq-panel-2));
+      border: 1px solid var(--hq-line);
+      border-radius: var(--hq-radius);
+      box-shadow: var(--hq-shadow);
+      padding: 18px 22px;
+      text-align: center;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-node:hover,
+    #hqp-incident-workflow-webpart .hq-flow-node:focus-visible {
+      transform: translateY(-2px);
+      border-color: var(--hq-accent);
+      background: linear-gradient(180deg, #182740, #1b2d47);
+      outline: none;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-node.hq-decision {
+      width: 220px;
+      height: 220px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: rotate(45deg);
+      border-radius: 24px;
+      margin: 12px 0;
+      background: linear-gradient(180deg, #22375a, #1b2d49);
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-node.hq-decision:hover,
+    #hqp-incident-workflow-webpart .hq-flow-node.hq-decision:focus-visible {
+      transform: rotate(45deg) translateY(-2px);
+    }
+
+    #hqp-incident-workflow-webpart .hq-decision-inner {
+      transform: rotate(-45deg);
+      width: 72%;
+      text-align: center;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-step-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--hq-accent-2);
+      margin-bottom: 6px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-step-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--hq-text);
+      margin-bottom: 6px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-step-subtitle {
+      color: var(--hq-muted);
+      font-size: 0.95rem;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-arrow {
+      width: 4px;
+      height: 44px;
+      background: linear-gradient(180deg, rgba(127,180,255,0.3), rgba(127,180,255,0.95));
+      position: relative;
+      border-radius: 999px;
+      flex: 0 0 auto;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-arrow::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -8px;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-top: 10px solid var(--hq-accent);
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-split {
+      width: min(1180px, 100%);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      align-items: start;
+      margin-top: 10px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-branch {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    #hqp-incident-workflow-webpart .hq-branch-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 92px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+
+    #hqp-incident-workflow-webpart .hq-branch-tag.hq-yes {
+      background: rgba(111,211,161,0.12);
+      color: #cffff0;
+      border-color: rgba(111,211,161,0.28);
+    }
+
+    #hqp-incident-workflow-webpart .hq-branch-tag.hq-no {
+      background: rgba(255,210,122,0.1);
+      color: #ffe9b9;
+      border-color: rgba(255,210,122,0.28);
+    }
+
+    #hqp-incident-workflow-webpart .hq-flow-rejoin {
+      width: min(920px, 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    #hqp-incident-workflow-webpart .hq-rejoin-line {
+      width: min(760px, 86%);
+      height: 32px;
+      border-left: 4px solid var(--hq-accent);
+      border-right: 4px solid var(--hq-accent);
+      border-bottom: 4px solid var(--hq-accent);
+      border-bottom-left-radius: 18px;
+      border-bottom-right-radius: 18px;
+      margin-bottom: 18px;
+      opacity: 0.9;
+    }
+
+    #hqp-incident-workflow-webpart .hq-footer-note {
+      margin-top: 20px;
+      padding: 16px 18px;
+      border-radius: var(--hq-radius-sm);
+      border: 1px solid rgba(111,211,161,0.26);
+      background: rgba(111,211,161,0.08);
+      color: #dcffee;
+    }
+
+    #hq-centerModal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      padding: 20px;
+      background: rgba(4, 9, 16, 0.72);
+      z-index: 1000;
+    }
+
+    #hq-centerModal.hq-show {
+      display: grid;
+    }
+
+    #hq-centerModal .hq-modal-panel {
+      width: min(860px, 100%);
+      max-height: min(88vh, 900px);
+      overflow: auto;
+      background: linear-gradient(180deg, #142033, #0f1a2a);
+      border: 1px solid var(--hq-line);
+      border-radius: 24px;
+      box-shadow: 0 28px 60px rgba(0,0,0,0.45);
+      padding: 24px;
+      position: relative;
+    }
+
+    #hq-centerModal .hq-modal-close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.05);
+      color: var(--hq-text);
+      cursor: pointer;
+      font-size: 1.1rem;
+    }
+
+    #hq-centerModal .hq-modal-close:hover,
+    #hq-centerModal .hq-modal-close:focus-visible {
+      background: rgba(255,255,255,0.1);
+      outline: none;
+    }
+
+    #hq-centerModal .hq-modal-header {
+      padding-right: 56px;
+      margin-bottom: 14px;
+    }
+
+    #hq-centerModal .hq-modal-header .hq-center-code {
+      margin-bottom: 10px;
+    }
+
+    #hq-centerModal .hq-modal-body {
+      display: grid;
+      gap: 14px;
+    }
+
+    #hq-centerModal .hq-info-block {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    #hq-centerModal .hq-info-block h4 {
+      color: var(--hq-accent-2);
+      margin-bottom: 8px;
+      font-size: 0.98rem;
+    }
+
+    #hq-centerModal .hq-info-block p,
+    #hq-centerModal .hq-info-block li {
+      color: var(--hq-muted);
+      margin-bottom: 0;
+    }
+
+    #hq-centerModal .hq-info-block ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    @media (max-width: 1100px) {
+      #hqp-incident-workflow-webpart .hq-hero-grid,
+      #hqp-incident-workflow-webpart .hq-branch-boxes,
+      #hqp-incident-workflow-webpart .hq-centers-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 900px) {
+      #hqp-incident-workflow-webpart .hq-hero-grid,
+      #hqp-incident-workflow-webpart .hq-branch-boxes,
+      #hqp-incident-workflow-webpart .hq-centers-grid,
+      #hqp-incident-workflow-webpart .hq-flow-split {
+        grid-template-columns: 1fr;
+      }
+
+      #hqp-incident-workflow-webpart .hq-flow-node {
+        width: 100%;
+      }
+
+      #hqp-incident-workflow-webpart .hq-rejoin-line {
+        width: 4px;
+        height: 34px;
+        border: 0;
+        background: linear-gradient(180deg, rgba(127,180,255,0.3), rgba(127,180,255,0.95));
+        border-radius: 999px;
+        margin-bottom: 14px;
+        position: relative;
+      }
+
+      #hqp-incident-workflow-webpart .hq-rejoin-line::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -8px;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 7px solid transparent;
+        border-right: 7px solid transparent;
+        border-top: 10px solid var(--hq-accent);
+      }
+    }
+
+    @media (max-width: 640px) {
+      #hqp-incident-workflow-webpart .hq-page { padding: 14px; }
+      #hqp-incident-workflow-webpart .hq-hero { padding: 20px; }
+      #hq-centerModal .hq-modal-panel { padding: 20px; }
+      #hqp-incident-workflow-webpart .hq-flow-node.hq-decision {
+        width: 190px;
+        height: 190px;
+      }
+    }
+  </style>
+
+  <div id="hqp-incident-workflow-webpart">
+    <div class="hq-page">
+      <header class="hq-hero">
+        <div class="hq-eyebrow">HQ / Incident and Information Handling</div>
+        <h1>Operational Incident Flow Overview</h1>
+        <p class="hq-lead">
+          This page presents a simple and standard NATO-style view of how an incident or important information is received,
+          assessed, assigned, uploaded to JOCWatch, and monitored across all operational centers.
+        </p>
+
+        <div class="hq-hero-grid">
+          <div class="hq-rule-box">
+            <h3>Memory Rule</h3>
+            <div class="hq-mnemonic"><span>R</span>eceive → <span>C</span>heck → <span>C</span>oordinate → <span>A</span>ssign → <span>U</span>pload → <span>M</span>onitor</div>
+            <p>
+              One center first receives the incident. The center checks responsibility. Directors coordinate if needed.
+              The responsible center is identified. The incident is uploaded and assigned in JOCWatch. All centers monitor it.
+            </p>
+            <div class="hq-chips">
+              <div class="hq-chip">Clear ownership</div>
+              <div class="hq-chip">Single visible record</div>
+              <div class="hq-chip">Shared awareness</div>
+              <div class="hq-chip">Internal support structure</div>
+            </div>
+          </div>
+
+          <div class="hq-summary-box">
+            <h3>Core Rule</h3>
+            <p>
+              The center that first receives the incident always starts the process. If the incident belongs to another center,
+              the receiving center still creates the initial JOCWatch entry and assigns it to the proper center. The responsible
+              center then updates the same record with the internal lead and supporting elements.
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <section>
+        <div class="hq-section-head">
+          <div>
+            <h2>Operational Centers</h2>
+            <p>Click on any center to view its role, internal structure, lead responsibility, and its place in the incident flow.</p>
+          </div>
+        </div>
+
+        <div class="hq-centers-grid" id="hq-centersGrid"></div>
+      </section>
+
+      <section>
+        <div class="hq-section-head">
+          <div>
+            <h2>Internal Structure Logic</h2>
+            <p>Each center follows the same internal coordination concept before or after assignment.</p>
+          </div>
+        </div>
+
+        <div class="hq-branch-boxes">
+          <div class="hq-branch-box">
+            <h3>Lead Branch</h3>
+            <p>
+              The lead branch is the main branch for the center. It gives the primary operational direction and usually holds the main responsibility for the case.
+            </p>
+          </div>
+          <div class="hq-branch-box">
+            <h3>Supporting Branches / Sections</h3>
+            <p>
+              Other branches or sections provide the needed support, coordination, analysis, reporting, or action required to complete the incident handling.
+            </p>
+          </div>
+          <div class="hq-branch-box">
+            <h3>Functional Areas</h3>
+            <p>
+              Functional areas may also participate when the incident affects specialized responsibilities. They support the lead element and contribute expert action.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="hq-section-head">
+          <div>
+            <h2>Step-by-Step Flow Chart</h2>
+            <p>Click any box or decision point to open a pop-up with more information.</p>
+          </div>
+        </div>
+
+        <div class="hq-flow-shell">
+          <div class="hq-flowchart-diagram" id="hq-flowChart"></div>
+        </div>
+
+        <div class="hq-footer-note">
+          <strong>Always valid:</strong> All centers keep watching JOCWatch for possible future impact on their own area of responsibility.
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="hq-centerModal" aria-hidden="true">
+    <div class="hq-modal-panel" role="dialog" aria-modal="true" aria-labelledby="hq-modalTitle">
+      <button class="hq-modal-close" id="hq-closeModal" aria-label="Close">✕</button>
+      <div class="hq-modal-header">
+        <div class="hq-center-code" id="hq-modalCode"></div>
+        <h2 id="hq-modalTitle"></h2>
+        <p id="hq-modalIntro" class="hq-lead" style="margin-bottom:0;"></p>
+      </div>
+      <div class="hq-modal-body" id="hq-modalBody"></div>
+    </div>
+  </div>
+
+  <script type="text/javascript">
+  (function () {
+    var centers = [
+      {
+        code: 'TOC',
+        name: 'TACTICAL OPERATION CENTER',
+        short: 'Handles land-focused incidents, actions, effects, and coordination needs.',
+        role: 'REQUIRED INPUT FROM G3',
+        lead: 'REQUIRED INPUT FROM G3',
+        structure: [
+          'REQUIRED INPUT FROM G3'
+        ],
+        flow: 'If this center first receives the incident, it checks whether the incident belongs to its own responsibility. If yes, it defines the internal lead and supporting elements before upload. If not, it still records the incident and assigns it to the proper center.'
+      },
+      {
+        code: 'JAGIC',
+        name: '',
+        short: 'Handles incidents with maritime relevance, sea movement, and naval impact.',
+        role: 'REQUIRED INPUT FROM F&T',
+        lead: 'REQUIRED INPUT FROM F&T',
+        structure: [
+          'REQUIRED INPUT FROM F&T'
+        ],
+        flow: 'If this center first receives the incident, it checks whether the incident belongs to its own responsibility. If yes, it defines the internal lead and supporting elements before upload. If not, it still records the incident and assigns it to the proper center.'
+      },
+      {
+        code: 'LOGOPSEN',
+        name: '',
+        short: 'Handles incidents affecting air activity, airspace, and aviation-related operations.',
+        role: 'REQUIRED INPUT FROM G4',
+        lead: 'REQUIRED INPUT FROM G4',
+        structure: [
+          'REQUIRED INPUT FROM G4'
+        ],
+        flow: 'If this center first receives the incident, it checks whether the incident belongs to its own responsibility. If yes, it defines the internal lead and supporting elements before upload. If not, it still records the incident and assigns it to the proper center.'
+      },
+      {
+        code: 'CECC',
+        name: '',
+        short: 'Handles intelligence-driven incidents, fused information, and assessment support.',
+        role: 'REQUIRED INPUT FROM STRATCOM',
+        lead: 'REQUIRED INPUT FROM STRATCOM',
+        structure: [
+          'REQUIRED INPUT FROM STRATCOM'
+        ],
+        flow: 'If this center first receives the incident, it checks whether the incident belongs to its own responsibility. If yes, it defines the internal lead and supporting elements before upload. If not, it still records the incident and assigns it to the proper center.'
+      },
+      {
+        code: 'EMBC',
+        name: '',
+        short: 'Handles incidents with sustainment, logistics, resources, and support impact.',
+        role: 'REQUIRED INPUT FROM G3',
+        lead: 'REQUIRED INPUT FROM G3',
+        structure: [
+          'REQUIRED INPUT FROM G3'
+        ],
+        flow: 'If this center first receives the incident, it checks whether the incident belongs to its own responsibility. If yes, it defines the internal lead and supporting elements before upload. If not, it still records the incident and assigns it to the proper center.'
+      },
+      {
+        code: 'IFC',
+        name: '',
+        short: 'Handles force protection, crisis response, and high-importance operational incidents.',
+        role: 'REQUIRED INPUT FROM G2',
+        lead: 'REQUIRED INPUT FROM G2',
+        structure: [
+          'REQUIRED INPUT FROM G2'
+        ],
+        flow: 'If this center first receives the incident, it checks whether the incident belongs to its own responsibility. If yes, it defines the internal lead and supporting elements before upload. If not, it still records the incident and assigns it to the proper center.'
+      }
+    ];
+
+    var steps = [
+      {
+        number: 'Step 1',
+        title: 'Incident or Information is Received',
+        subtitle: 'An incident first enters HQ through one operational center.',
+        details: [
+          'Every incident or important information must first be received by one of the six operational centers.',
+          'This first center becomes the receiving center for the case.',
+          'The process starts immediately after receipt. The incident cannot stay undefined or outside the system.'
+        ]
+      },
+      {
+        number: 'Step 2',
+        title: 'Check Responsibility',
+        subtitle: 'The receiving center decides whether the case belongs to its own area or another center.',
+        details: [
+          'The receiving center performs the first responsibility check.',
+          'It asks one main question: Is this our responsibility or not?',
+          'This is the first decision point of the whole flow.'
+        ]
+      },
+      {
+        number: 'Decision',
+        title: 'Own Responsibility?',
+        subtitle: 'Yes / No',
+        details: [
+          'If yes, the receiving center handles internal coordination and uploads the incident with full internal assignment.',
+          'If no, directors coordinate to identify the correct center, but the receiving center still creates the initial JOCWatch record.'
+        ],
+        decision: true
+      },
+      {
+        number: 'Step 4A',
+        title: 'Internal Coordination',
+        subtitle: 'The receiving center defines the lead and supporting elements.',
+        details: [
+          'The center gathers the relevant branches, sections, and functional areas.',
+          'It decides which element will be the responsible lead for the incident.',
+          'It also identifies the supporting elements that must assist the lead.'
+        ]
+      },
+      {
+        number: 'Step 5A',
+        title: 'Upload to JOCWatch',
+        subtitle: 'The responsible receiving center uploads the incident through its JOCWatchKeeper.',
+        details: [
+          'The center uploads the incident according to its internal rules and procedures.',
+          'The JOCWatch entry includes the main responsible element and the supporting elements.',
+          'The case becomes visible and formally managed inside the common system.'
+        ]
+      },
+      {
+        number: 'Step 4B',
+        title: 'Directors Coordinate',
+        subtitle: 'Center directors identify the proper responsible center.',
+        details: [
+          'If the incident may belong to another center, directors communicate and agree on the correct responsible center.',
+          'This avoids parallel ownership, confusion, or lost action.',
+          'The purpose is to identify one proper responsible center for further handling.'
+        ]
+      },
+      {
+        number: 'Step 5B',
+        title: 'Assign in JOCWatch',
+        subtitle: 'The receiving center still uploads the incident and assigns it to the correct center.',
+        details: [
+          'Even when the receiving center is not the final responsible center, it still records the incident in JOCWatch.',
+          'It assigns the incident to the center identified through director coordination.',
+          'This is a critical rule: the first receiving center starts the visible record.'
+        ]
+      },
+      {
+        number: 'Step 6B',
+        title: 'Responsible Center Updates',
+        subtitle: 'The proper center defines the internal lead and support structure in the same record.',
+        details: [
+          'The responsible center reviews the assigned incident inside JOCWatch.',
+          'It internally decides who will lead and which branches, sections, or functional areas will support.',
+          'It updates the same JOCWatch incident already created by the receiving center.'
+        ]
+      },
+      {
+        number: 'Step 7',
+        title: 'All Centers Monitor',
+        subtitle: 'Shared awareness continues even when only one center owns the case.',
+        details: [
+          'All centers observe JOCWatch continuously for possible future impact in their own area.',
+          'A center may not own the incident now, but it may be affected later.',
+          'This final rule supports common understanding and future readiness across the headquarters.'
+        ]
+      }
+    ];
+
+    var centersGrid = document.getElementById('hq-centersGrid');
+    var flowChart = document.getElementById('hq-flowChart');
+    var modal = document.getElementById('hq-centerModal');
+    var closeModalBtn = document.getElementById('hq-closeModal');
+    var modalCode = document.getElementById('hq-modalCode');
+    var modalTitle = document.getElementById('hq-modalTitle');
+    var modalIntro = document.getElementById('hq-modalIntro');
+    var modalBody = document.getElementById('hq-modalBody');
+
+    function openCenterModal(index) {
+      var center = centers[index];
+      modalCode.textContent = center.code;
+      modalTitle.textContent = center.name;
+      modalIntro.textContent = center.short;
+      modalBody.innerHTML =
+        '<div class="hq-info-block">' +
+          '<h4>Center Role</h4>' +
+          '<p>' + center.role + '</p>' +
+        '</div>' +
+        '<div class="hq-info-block">' +
+          '<h4>Lead Branch Logic</h4>' +
+          '<p>' + center.lead + '</p>' +
+        '</div>' +
+        '<div class="hq-info-block">' +
+          '<h4>Internal Structure</h4>' +
+          '<ul>' + center.structure.map(function(item){ return '<li>' + item + '</li>'; }).join('') + '</ul>' +
+        '</div>' +
+        '<div class="hq-info-block">' +
+          '<h4>Role in the Incident Flow</h4>' +
+          '<p>' + center.flow + '</p>' +
+        '</div>';
+
+      modal.classList.add('hq-show');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function openStepModal(step) {
+      modalCode.textContent = step.number;
+      modalTitle.textContent = step.title;
+      modalIntro.textContent = step.subtitle;
+      modalBody.innerHTML =
+        '<div class="hq-info-block">' +
+          '<h4>Step Purpose</h4>' +
+          '<p>' + step.subtitle + '</p>' +
+        '</div>' +
+        '<div class="hq-info-block">' +
+          '<h4>Details</h4>' +
+          '<ul>' + step.details.map(function(item){ return '<li>' + item + '</li>'; }).join('') + '</ul>' +
+        '</div>';
+
+      modal.classList.add('hq-show');
+      modal.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeModal() {
+      modal.classList.remove('hq-show');
+      modal.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+    }
+
+    function makeNode(step) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'hq-flow-node' + (step.decision ? ' hq-decision' : '');
+      button.innerHTML = step.decision
+        ? '<div class="hq-decision-inner">' +
+            '<div class="hq-flow-step-label">' + step.number + '</div>' +
+            '<div class="hq-flow-step-title">' + step.title + '</div>' +
+            '<div class="hq-flow-step-subtitle">' + step.subtitle + '</div>' +
+          '</div>'
+        : '<div class="hq-flow-step-label">' + step.number + '</div>' +
+          '<div class="hq-flow-step-title">' + step.title + '</div>' +
+          '<div class="hq-flow-step-subtitle">' + step.subtitle + '</div>';
+
+      button.addEventListener('click', function () {
+        openStepModal(step);
+      });
+
+      return button;
+    }
+
+    function makeArrow() {
+      var arrow = document.createElement('div');
+      arrow.className = 'hq-flow-arrow';
+      return arrow;
+    }
+
+    centers.forEach(function(center, index) {
+      var button = document.createElement('button');
+      button.className = 'hq-center-card';
+      button.type = 'button';
+      button.innerHTML =
+        '<div class="hq-center-code">' + center.code + '</div>' +
+        '<h3>' + center.name + '</h3>' +
+        '<p>' + center.short + '</p>' +
+        '<div class="hq-tag-row">' +
+          '<span class="hq-tag">Clickable details</span>' +
+          '<span class="hq-tag">Internal structure</span>' +
+          '<span class="hq-tag">Flow role</span>' +
+        '</div>';
+
+      button.addEventListener('click', function () {
+        openCenterModal(index);
+      });
+
+      centersGrid.appendChild(button);
+    });
+
+    flowChart.appendChild(makeNode(steps[0]));
+    flowChart.appendChild(makeArrow());
+    flowChart.appendChild(makeNode(steps[1]));
+    flowChart.appendChild(makeArrow());
+    flowChart.appendChild(makeNode(steps[2]));
+
+    var split = document.createElement('div');
+    split.className = 'hq-flow-split';
+
+    var yesBranch = document.createElement('div');
+    yesBranch.className = 'hq-flow-branch';
+    yesBranch.innerHTML = '<div class="hq-branch-tag hq-yes">YES</div>';
+    yesBranch.appendChild(makeArrow());
+    yesBranch.appendChild(makeNode(steps[3]));
+    yesBranch.appendChild(makeArrow());
+    yesBranch.appendChild(makeNode(steps[4]));
+
+    var noBranch = document.createElement('div');
+    noBranch.className = 'hq-flow-branch';
+    noBranch.innerHTML = '<div class="hq-branch-tag hq-no">NO</div>';
+    noBranch.appendChild(makeArrow());
+    noBranch.appendChild(makeNode(steps[5]));
+    noBranch.appendChild(makeArrow());
+    noBranch.appendChild(makeNode(steps[6]));
+    noBranch.appendChild(makeArrow());
+    noBranch.appendChild(makeNode(steps[7]));
+
+    split.appendChild(yesBranch);
+    split.appendChild(noBranch);
+    flowChart.appendChild(split);
+
+    var rejoin = document.createElement('div');
+    rejoin.className = 'hq-flow-rejoin';
+    rejoin.innerHTML = '<div class="hq-rejoin-line"></div>';
+    rejoin.appendChild(makeNode(steps[8]));
+    flowChart.appendChild(rejoin);
+
+    closeModalBtn.addEventListener('click', closeModal);
+
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) closeModal();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal.classList.contains('hq-show')) closeModal();
+    });
+  })();
+  </script>

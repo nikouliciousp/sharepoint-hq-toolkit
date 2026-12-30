@@ -1,0 +1,85 @@
+<div id="hqp-poc-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-poc-webpart");
+  if (!container) return;
+
+  container.innerHTML = `
+    <style>
+      #hqp-poc-webpart,
+      #hqp-poc-webpart * {
+        box-sizing: border-box;
+        font-family:"Segoe UI", Arial, sans-serif;
+      }
+
+      #hqp-poc-webpart {
+        width: 100%;
+      }
+
+      #hqp-poc-webpart .hqp-section-title {
+        font-size: 14px;
+        font-weight: 700;
+        margin: 0 0 15px 0;
+        border-left: 4px solid #4ea8de;
+        padding-left: 10px;
+        color: #1d3557;
+        letter-spacing: 0.5px;
+      }
+
+      #hqp-poc-webpart .hqp-card {
+        background: #fff;
+        padding: 25px;
+        border-radius: 8px;
+        border-top: 4px solid #1d3557;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+      }
+
+      #hqp-poc-webpart .hqp-list-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px;
+      }
+
+      #hqp-poc-webpart .hqp-list-card a {
+        background: #1d3557;
+        color: #fff;
+        padding: 10px;
+        text-align: center;
+        border-radius: 4px;
+        text-decoration: none;
+        font-size: 14px;
+        transition: 0.2s;
+        display: block;
+      }
+
+      #hqp-poc-webpart .hqp-list-card a:hover {
+        background: #274c77;
+        transform: translateX(5px);
+      }
+          .hqp-pending{color:#64748b;cursor:default;}
+
+      #hqp-poc-webpart a:focus-visible,
+      #hqp-poc-webpart button:focus-visible,
+      #hqp-poc-webpart input:focus-visible,
+      #hqp-poc-webpart select:focus-visible,
+      #hqp-poc-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+    <div class="hqp-section">
+      <h3 class="hqp-section-title">POINTS OF CONTACT</h3>
+
+      <div class="hqp-card hqp-list-card">
+        <a href="/your-site/SitePages/Reports%20and%20Returns%20Navigation.aspx">Reports & Returns Manager</a>
+        <span class="hqp-pending" title="No link configured yet">RFI Manager</span>
+        <span class="hqp-pending" title="No link configured yet">JOCWATCH Manager</span>
+        <span class="hqp-pending" title="No link configured yet">IKM Section</span>
+      </div>
+    </div>
+  `;
+})();
+</script>

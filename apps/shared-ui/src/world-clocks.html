@@ -1,0 +1,113 @@
+<div style="display: flex; gap: 15px; justify-content: center; padding: 20px; background-color: transparent;">
+    <div class="clock-card">
+     <div class="label" style="font-family:'Segoe UI', Arial, sans-serif; font-weight: bold; color: #dcdcdc; text-shadow: 1px 1px 1px #000000, -1px -1px 1px #fff;">ZULU</div>
+     <div id="zuluClock" class="time">00:00:00</div>
+    </div>
+    <div class="clock-card">
+     <div class="label" style="font-family:'Segoe UI', Arial, sans-serif; font-weight: bold; color: #dcdcdc; text-shadow: 1px 1px 1px #000000, -1px -1px 1px #fff;">SITE B</div>
+     <div id="siteAClock" class="time">00:00:00</div>
+    </div>
+    <div class="clock-card">
+     <div class="label" style="font-family:'Segoe UI', Arial, sans-serif; font-weight: bold; color: #dcdcdc; text-shadow: 1px 1px 1px #000000, -1px -1px 1px #fff;">SITE A</div>
+     <div id="siteBClock" class="time">00:00:00</div>
+    </div>
+    <div class="clock-card">
+     <div class="label" style="font-family:'Segoe UI', Arial, sans-serif; font-weight: bold; color: #dcdcdc; text-shadow: 1px 1px 1px #000000, -1px -1px 1px #fff;">SITE C</div>
+     <div id="siteCClock" class="time">00:00:00</div>
+    </div>
+    <div class="clock-card">
+     <div class="label" style="font-family:'Segoe UI', Arial, sans-serif; font-weight: bold; color: #dcdcdc; text-shadow: 1px 1px 1px #000000, -1px -1px 1px #fff;">SITE D</div>
+     <div id="siteDClock" class="time">00:00:00</div>
+    </div>
+    <div class="clock-card">
+     <div class="label" style="font-family:'Segoe UI', Arial, sans-serif; font-weight: bold; color: #dcdcdc; text-shadow: 1px 1px 1px #000000, -1px -1px 1px #fff;">LOCAL</div>
+     <div id="localClock" class="time">00:00:00</div>
+    </div>
+   </div>
+
+   <style>
+    .clock-card {
+     background-color: #1d3557;
+     border-radius: 15px;
+     box-shadow: 0 4px 10px; rgba(0, 0, 0, 0.5);
+     with: 200px;
+     height: 130px;
+     display: flex;
+     flex-direction: column;
+     align-items: center;
+     text-align: center;
+     font-family:"Segoe UI", Arial, sans-serif;
+     color: white;
+    }
+    .clock-card .label {
+     font-size: 26px;
+     color: lightblue;
+     margin-bottom: 10px;
+     margin: 12px;
+     font-weight: bold;
+    }
+    .clock-card .time {
+     font-size: 36px;
+     font-weight: bold;
+     padding: 10px;
+    }
+
+      #siteBClock a:focus-visible,
+      #siteBClock button:focus-visible,
+      #siteBClock input:focus-visible,
+      #siteBClock select:focus-visible,
+      #siteBClock textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+
+   <script type="text/javascript">
+    /* ------------------------------------------------------------------------------
+       Each clock is a named time zone, not a fixed offset.
+
+       The previous version added a hardcoded number of hours to UTC — a fixed offset per
+       clock. Those numbers are only right for part of the year: a zone that observes
+       summer time shifts by an hour twice a year, and two zones that agree in January
+       can differ in July because they change on different dates. So at least one clock
+       on the wall was always wrong, and after a changeover the local clock itself could
+       be an hour out.
+
+       Intl.DateTimeFormat with an IANA zone name handles the changeover itself, including
+       the years when a country stops observing it, as Türkiye did in 2016.
+
+       ⚠️ REPLACE the labels and zones below. The ones here are examples, not a real
+       coordination set — SITE A..D are placeholders for whatever your headquarters watches.
+       Use IANA names (Europe/Rome, America/New_York); a browser knows the rest.
+       ------------------------------------------------------------------------------ */
+    var HQ_CLOCKS = [
+      { id: "zuluClock",    zone: "UTC"              },
+      { id: "siteAClock",   zone: "Europe/Paris"      },
+      { id: "siteBClock",   zone: "Europe/Berlin"  },
+      { id: "siteCClock", zone: "Europe/Istanbul"  },
+      { id: "siteDClock",  zone: "Europe/Warsaw"    },
+      { id: "localClock",   zone: "Europe/Lisbon"    }
+    ];
+
+    function updateHQClocks() {
+      var now = new Date();
+      for (var i = 0; i < HQ_CLOCKS.length; i++) {
+        var c = HQ_CLOCKS[i];
+        var el = document.getElementById(c.id);
+        if (!el) continue;
+        try {
+          el.textContent = new Intl.DateTimeFormat("en-GB", {
+            timeZone: c.zone, hour: "2-digit", minute: "2-digit",
+            second: "2-digit", hour12: false
+          }).format(now);
+        } catch (e) {
+          /* An unknown zone name must not stop the other clocks. */
+          el.textContent = "--:--:--";
+          el.title = "Unknown time zone: " + c.zone;
+        }
+      }
+    }
+
+    setInterval(updateHQClocks, 1000);
+    updateHQClocks();
+  </script>

@@ -1,0 +1,974 @@
+<div id="hqp-wg-navigator-webpart"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-wg-navigator-webpart");
+  if (!container) return;
+
+  /* ======================================================
+     STRUCTURE
+     card type:
+       "expand" = opens nested items
+       "link"   = direct link
+
+     item type inside card:
+       "link"   = direct link
+       "expand" = opens sub-categories
+  ====================================================== */
+  var servicesData = [
+    {
+      type: "expand",
+      title: "Assessment",
+      items: [
+        {
+          type: "link",
+          title: "(AB) Assessment Board",
+          url: "/your-site/G5/SitePages/AB.aspx"
+        },
+        {
+          type: "link",
+          title: "(AWG) Assessment Working Group",
+          url: "/your-site/G5/SitePages/AWG.aspx"
+        },
+        {
+          type: "link",
+          title: "(RMWG) Risk Management Working Group",
+          url: "/your-site/G5/SitePages/RMWG.aspx"
+        },
+
+      ]
+    },
+
+{
+      type: "expand",
+      title: "Planning",
+      items: [
+        {
+          type: "link",
+          title: "(CAT) Crisis Action Team",
+          url: "/your-site/G3/SitePages/CAT.aspx"
+        },
+        {
+          type: "link",
+          title: "(STPG) Short Term Planning Group",
+          url: "/your-site/G3/SitePages/STPG.aspx"
+        },
+        {
+          type: "link",
+          title: "(ORG) Operations Refinement Group",
+          url: "/your-site/G35/SitePages/ORG.aspx"
+        },
+        {
+          type: "link",
+          title: "(OPG) Operations Planning Group",
+          url: "/your-site/G5/SitePages/OPG.aspx"
+        },
+
+      ]
+    },
+
+
+{
+      type: "expand",
+      title: "Logistics",
+      items: [
+        {
+          type: "link",
+          title: "(CSSWG) Combat Service Support Working Group",
+          url: "/your-site/G4/SitePages/CSSWG.aspx?WikiPageMode=Edit&InitialTabId=Ribbon.EditingTools.CPEditTab&VisibilityContext=WSSWikiPage"
+        },
+        {
+          type: "link",
+          title: "(CSSB) Combat Service Support Board",
+          url: "/your-site/G4/SitePages/CSSB.aspx"
+        },
+        {
+          type: "link",
+          title: "(RRWG) Requirements Review Working Group",
+          url: "/your-site/G_ENG/SitePages/RRWG.aspx"
+        },
+        {
+          type: "link",
+          title: "(HNS WG) Host Nation Support Working Group",
+          url: "/your-site/G4/SitePages/HNS%20WG.aspx"
+        },
+
+      {
+          type: "link",
+          title: "(Med WG) Medical Working Group",
+          url: "/your-site/G_MED/SitePages/Med%20WG.aspx"
+        },
+
+     {
+          type: "link",
+          title: "(RRB) Requirements Review Board",
+          url: "/your-site/G_ENG/SitePages/RRB.aspx"
+        },
+
+
+      ]
+    },
+
+
+{
+      type: "expand",
+      title: "Decision/Guidance",
+      items: [
+        {
+          type: "link",
+          title: "(CPB) Coordination Planning Board",
+          url: "/your-site/G35/SitePages/CPB.aspx"
+        },
+        {
+          type: "link",
+          title: "(CUB) Commanders Update Briefing",
+          url: "/your-site/G3/SitePages/CUB.aspx"
+        },
+
+
+      ]
+    },
+
+{
+      type: "expand",
+      title: "Supporting Working Groups",
+      items: [
+        {
+          type: "link",
+          title: "(EMOWG) Electromagnetic Operation Working Group",
+          url: "/your-site/G3/SitePages/EMOWG.aspx"
+        },
+        {
+          type: "link",
+          title: "(FPWG) Force Protection Working Group",
+          url: "/your-site/G3/SitePages/FPWG.aspx"
+        },
+        {
+          type: "link",
+          title: "(CIEDWG) Counter Improvised Explosive Device Working Group",
+          url: "/your-site/G3/SitePages/CIEDWG.aspx"
+        },
+        {
+          type: "link",
+          title: "(ROEWG) Rules of Engagement Working Group",
+          url: "/your-site/G35/SitePages/ROEWG.aspx"
+        },
+
+      {
+          type: "link",
+          title: "(IMWG) Information Management Working Group",
+          url: "/your-site/IKM/SitePages/IMWG.aspx"
+        },
+
+     {
+          type: "link",
+          title: "(EMB) Environmental Management Board",
+          url: "/your-site/G_ENG/SitePages/EMB.aspx"
+        },
+   {
+          type: "link",
+          title: "(CIWG) Critical Infrastructure Working Group",
+          url: "/your-site/G_ENG/SitePages/CIWG.aspx"
+        },
+
+
+      ]
+    },
+
+
+  {
+      type: "expand",
+      title: "Air/ Maritime/ SOF",
+      items: [
+        {
+          type: "link",
+          title: "(SOFWG/B) Special Operations Forces Working Group/Board",
+          url: "/your-site/G3/SitePages/SOFWG-B.aspx"
+        },
+        {
+          type: "link",
+          title: "(DAWG) Defended Assets Working Group",
+          url: "/your-site/G3_Air/SitePages/DAWG.aspx"
+        },
+
+
+      ]
+    },
+
+{
+      type: "expand",
+      title: "Intelligence",
+      items: [
+        {
+          type: "link",
+          title: "(CMB) Collection Management Board",
+          url: "/your-site/G2/SitePages/CMB.aspx"
+        },
+        {
+          type: "link",
+          title: "(KD-KM/ WG) Knowledge Development-Knowledge Management/Working Group",
+          url: "/your-site/G2/SitePages/KD-KM%20WG.aspx"
+        },
+        {
+          type: "link",
+          title: "(IFWG) INTEL Fusion Working Group",
+          url: "/your-site/G2/SitePages/IFWG.aspx?WikiPageMode=Edit&InitialTabId=Ribbon.EditingTools.CPEditTab&VisibilityContext=WSSWikiPage"
+        },
+        {
+          type: "link",
+          title: "(CDWG) Cyber Defence Working Group",
+          url: "/your-site/G6/SitePages/CDWG.aspx"
+        },
+
+      ]
+    },
+
+{
+      type: "expand",
+      title: "Influence",
+      items: [
+        {
+          type: "link",
+          title: "(IAWG) Information Activities Working Group",
+          url: "/your-site/INFLUENCE/SitePages/IAWG.aspx"
+        },
+        {
+          type: "link",
+          title: "(CICOM) CIMIC Coordination Meeting",
+          url: "/your-site/G9/SitePages/CICOM%20WG.aspx"
+        },
+        {
+          type: "link",
+          title: "(CMM) Civil Military Meeting",
+          url: "/your-site/G9/SitePages/CMM%20WG.aspx"
+        },
+        {
+          type: "link",
+          title: "(CMI WG) Civil Military Interaction Working Group",
+          url: "/your-site/G9/SitePages/CMI%20WG.aspx"
+        },
+
+      {
+          type: "link",
+          title: "(SCWG) STRATCOM Working Group",
+          url: "/your-site/STRATCOM/SitePages/SCWG.aspx"
+        },
+
+      ]
+    },
+
+
+{
+      type: "expand",
+      title: "Synchronization/Coordination",
+      items: [
+        {
+          type: "link",
+          title: "(SG) Steering Group",
+          url: "/your-site/G35/SitePages/SG.aspx"
+        },
+        {
+          type: "link",
+          title: "(CPBWG) Coordination Planning Board Working Group",
+          url: "/your-site/G35/SitePages/CPBWG.aspx"
+        },
+        {
+          type: "link",
+          title: "(DASB) Daily Activities Synchronization Board",
+          url: "/your-site/G3/SitePages/DASB.aspx"
+        },
+        {
+          type: "link",
+          title: "(DASM) Daily Activities Synchronization Meeting",
+          url: "/your-site/G3/SitePages/DASM.aspx"
+        },
+
+      {
+          type: "link",
+          title: "(BSMWG) Battle Space Management Working Group",
+          url: "/your-site/G3/SitePages/BSMWG.aspx"
+        },
+
+
+      {
+          type: "link",
+          title: "(SAB) Situational Awareness Brief",
+          url: "/your-site/G3/SitePages/SAB.aspx"
+        },
+
+      {
+          type: "link",
+          title: "(COS COORD) COS Coordination Meeting",
+          url: "/your-site/COS/SitePages/COS%20COORD.aspx"
+        },
+
+      {
+          type: "link",
+          title: "LOGOPSCEN Update",
+          url: "/your-site/G4/SitePages/LOGOPSCEN%20Update.aspx"
+        },
+
+      {
+          type: "link",
+          title: "(TB) Targeting Board",
+          url: "/your-site/FIRES_TARGETING/SitePages/TB.aspx"
+        },
+
+      {
+          type: "link",
+          title: "(TWG) Targeting Working Group",
+          url: "/your-site/FIRES_TARGETING/SitePages/TWG.aspx"
+        },
+      ]
+    },
+
+  ];
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function renderCardItems(items, cardIndex) {
+    return items.map(function(item, itemIndex) {
+      if (item.type === "link") {
+        return `
+          <a id="hqp-board-${cardIndex}-${itemIndex}" class="hqp-sub-link hqp-sub-link-dark" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">
+            <span>${escapeHtml(item.title)}</span>
+            <span class="hqp-sub-link-arrow">&#8250;</span>
+          </a>
+        `;
+      }
+
+      return `
+        <div class="hqp-group-wrap">
+          <button type="button" class="hqp-group-btn" data-group-target="hqp-group-${cardIndex}-${itemIndex}">
+            <span class="hqp-group-btn-text">${escapeHtml(item.title)}</span>
+            <span class="hqp-group-btn-arrow">&#9662;</span>
+          </button>
+
+          <div class="hqp-group-panel" id="hqp-group-${cardIndex}-${itemIndex}">
+            <div class="hqp-sub-links">
+              ${item.links.map(function(link) {
+                return `
+                  <a class="hqp-sub-link" href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">
+                    <span>${escapeHtml(link.title)}</span>
+                    <span class="hqp-sub-link-arrow">&#8250;</span>
+                  </a>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderCards(items) {
+    return items.map(function(item, cardIndex) {
+      if (item.type === "link") {
+        return `
+          <a class="hqp-root-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">
+            <div class="hqp-root-card hqp-direct-card">
+              <div class="hqp-root-card-topline"></div>
+
+              <div class="hqp-root-card-body">
+                <h4 class="hqp-root-card-title">${escapeHtml(item.title)}</h4>
+                <p class="hqp-root-card-desc">${escapeHtml(item.desc)}</p>
+              </div>
+
+              <div class="hqp-root-card-footer">
+                <span class="hqp-root-card-action">Open Section</span>
+                <span class="hqp-root-card-arrow">&#8250;</span>
+              </div>
+            </div>
+          </a>
+        `;
+      }
+
+      return `
+        <div class="hqp-expandable-wrap">
+          <button type="button" class="hqp-root-link hqp-expand-btn" data-target="hqp-common-expand-${cardIndex}">
+            <div class="hqp-root-card">
+              <div class="hqp-root-card-topline"></div>
+
+              <div class="hqp-root-card-body">
+                <h4 class="hqp-root-card-title">${escapeHtml(item.title)}</h4>
+                <p class="hqp-root-card-desc">${escapeHtml(item.desc)}</p>
+              </div>
+
+              <div class="hqp-root-card-footer">
+                <span class="hqp-root-card-action">Open Boards</span>
+                <span class="hqp-root-card-arrow hqp-expand-arrow">&#9662;</span>
+              </div>
+            </div>
+          </button>
+
+          <div class="hqp-expand-panel" id="hqp-common-expand-${cardIndex}">
+            <div class="hqp-group-list">
+              ${renderCardItems(item.items, cardIndex)}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  container.innerHTML = `
+    <style>
+      #hqp-wg-navigator-webpart,
+      #hqp-wg-navigator-webpart * {
+        box-sizing: border-box;
+        font-family:"Segoe UI", Arial, sans-serif;
+      }
+
+      #hqp-wg-navigator-webpart {
+        width: 100%;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-shell {
+        background: #fff;
+        padding: 28px;
+        border-radius: 10px;
+        border-top: 4px solid #1d3557;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+      }
+
+      #hqp-wg-navigator-webpart .hqp-section-title {
+        font-size: 14px;
+        font-weight: 700;
+        margin: 0 0 18px 0;
+        border-left: 4px solid #4ea8de;
+        padding-left: 10px;
+        color: #1d3557;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+
+#hqp-wg-navigator-webpart .hqp-search-wrap {
+  margin-bottom: 22px;
+  position: relative;
+}
+
+#hqp-wg-navigator-webpart .hqp-search-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d3557;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 6px;
+}
+
+#hqp-wg-navigator-webpart .hqp-search-input {
+  width: 100%;
+  height: 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 9px 12px;
+  font-size: 14px;
+  color: #1f2937;
+  background: #fff;
+}
+
+#hqp-wg-navigator-webpart .hqp-search-input:focus {
+  outline: none;
+  border-color: #4ea8de;
+  box-shadow: 0 0 0 3px rgba(78,168,222,.15);
+}
+
+#hqp-wg-navigator-webpart .hqp-search-results {
+  display: none;
+  margin-top: 8px;
+  border: 1px solid #d9e1ea;
+  border-radius: 6px;
+  background: #fff;
+  max-height: 260px;
+  overflow-y: auto;
+  box-shadow: 0 8px 20px rgba(0,0,0,.08);
+}
+
+#hqp-wg-navigator-webpart .hqp-search-result {
+  width: 100%;
+  border: none;
+  background: #fff;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+  color: #1d3557;
+  border-bottom: 1px solid #edf2f7;
+}
+
+#hqp-wg-navigator-webpart .hqp-search-result:hover {
+  background: #eef4f9;
+}
+
+#hqp-wg-navigator-webpart .hqp-search-result small {
+  display: block;
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+#hqp-wg-navigator-webpart .hqp-search-highlight {
+  animation: hqpPulse 2.5s ease;
+}
+
+@keyframes hqpPulse {
+  0% { box-shadow: 0 0 0 0 rgba(78,168,222,.75); background:#fff7cc; }
+  70% { box-shadow: 0 0 0 8px rgba(78,168,222,0); background:#fff7cc; }
+  100% { box-shadow: none; }
+}
+
+
+      #hqp-wg-navigator-webpart .hqp-root-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        align-items: start;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-link {
+        display: block;
+        text-decoration: none;
+        color: inherit;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-expand-btn {
+        width: 100%;
+        background: transparent;
+        border: none;
+        padding: 0;
+        margin: 0;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-expandable-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card {
+        position: relative;
+        min-height: 195px;
+        border-radius: 10px;
+        overflow: hidden;
+        background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
+        border: 1px solid #d9e1ea;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
+        transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-link:hover .hqp-root-card,
+      #hqp-wg-navigator-webpart .hqp-expand-btn:hover .hqp-root-card {
+        transform: translateY(-5px);
+        box-shadow: 0 14px 28px rgba(0, 0, 0, 0.10);
+        border-color: #b8c9d8;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card-topline {
+        height: 5px;
+        background: linear-gradient(90deg, #4ea8de 0%, #1d3557 100%);
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card-body {
+        padding: 22px 22px 16px 22px;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card-title {
+        margin: 0 0 12px 0;
+        font-size: 24px;
+        font-weight: 700;
+        color: #1d3557;
+        line-height: 1.2;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card-desc {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.62;
+        color: #4b5563;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card-footer {
+        border-top: 1px solid #e5edf4;
+        padding: 14px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: rgba(255,255,255,0.72);
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card-action {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+        color: #2d78b7;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-root-card-arrow {
+        font-size: 28px;
+        line-height: 1;
+        color: #7b94ad;
+        transition: transform 0.22s ease, color 0.22s ease;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-expand-btn.active .hqp-expand-arrow {
+        transform: rotate(180deg);
+        color: #1d3557;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-expand-panel {
+        display: none;
+        background: #f8fafc;
+        border: 1px solid #d9e1ea;
+        border-radius: 10px;
+        padding: 14px;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.7);
+      }
+
+      #hqp-wg-navigator-webpart .hqp-expand-panel.open {
+        display: block;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-btn {
+        width: 100%;
+        border: none;
+        background: #1d3557;
+        color: #fff;
+        border-radius: 6px;
+        padding: 12px 14px;
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 13px;
+        font-weight: 700;
+        transition: background 0.2s ease;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-btn:hover {
+        background: #274c77;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-btn.active .hqp-group-btn-arrow {
+        transform: rotate(180deg);
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-btn-arrow {
+        font-size: 18px;
+        line-height: 1;
+        transition: transform 0.2s ease;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-panel {
+        display: none;
+        padding: 2px 0 0 0;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-group-panel.open {
+        display: block;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-sub-links {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-sub-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        background: #e8f0f7;
+        color: #1d3557;
+        text-decoration: none;
+        border-radius: 6px;
+        padding: 11px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        border: 1px solid #d3e0eb;
+        transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-sub-link:hover {
+        background: #dbe9f5;
+        border-color: #bfd3e4;
+        transform: translateX(4px);
+      }
+
+      #hqp-wg-navigator-webpart .hqp-sub-link-dark {
+        background: #1d3557;
+        color: #fff;
+        border: none;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-sub-link-dark:hover {
+        background: #274c77;
+        border: none;
+      }
+
+      #hqp-wg-navigator-webpart .hqp-sub-link-arrow {
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      @media (max-width: 980px) {
+        #hqp-wg-navigator-webpart .hqp-root-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 680px) {
+        #hqp-wg-navigator-webpart .hqp-root-shell {
+          padding: 18px;
+        }
+
+        #hqp-wg-navigator-webpart .hqp-root-card {
+          min-height: 175px;
+        }
+
+        #hqp-wg-navigator-webpart .hqp-root-card-title {
+          font-size: 21px;
+        }
+      }
+
+    /* Keyboard focus must be visible: these controls are operated by tab order as well
+       as by mouse, and the browser default outline is removed by the styles above. */
+    #hqp-wg-navigator-webpart a:focus-visible,
+    #hqp-wg-navigator-webpart button:focus-visible,
+    #hqp-wg-navigator-webpart input:focus-visible,
+    #hqp-wg-navigator-webpart select:focus-visible,
+    #hqp-wg-navigator-webpart textarea:focus-visible {
+      outline: 2px solid #4ea8de;
+      outline-offset: 2px;
+    }
+    </style>
+
+    <div class="hqp-root-shell">
+      <h3 class="hqp-section-title">Boards & MDWGs</h3>
+
+      <div class="hqp-search-wrap">
+         <label class="hqp-search-label">Search Board / MDWG</label>
+         <input type="text" class="hqp-search-input" id="hqp-board-search" placeholder="Type title, abbreviation or keyword...">
+        <div class="hqp-search-results" id="hqp-board-results"></div>
+      </div>
+
+      <div class="hqp-root-grid">
+        ${renderCards(servicesData)}
+       </div>
+    </div>
+  `;
+
+  var expandButtons = container.querySelectorAll(".hqp-expand-btn");
+  expandButtons.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      var targetId = btn.getAttribute("data-target");
+      var panel = container.querySelector("#" + targetId);
+      if (!panel) return;
+
+      var isOpen = panel.classList.contains("open");
+
+      expandButtons.forEach(function(otherBtn) {
+        otherBtn.classList.remove("active");
+      });
+
+      var allPanels = container.querySelectorAll(".hqp-expand-panel");
+      allPanels.forEach(function(otherPanel) {
+        otherPanel.classList.remove("open");
+      });
+
+      if (!isOpen) {
+        panel.classList.add("open");
+        btn.classList.add("active");
+      }
+    });
+  });
+
+  var groupButtons = container.querySelectorAll(".hqp-group-btn");
+  groupButtons.forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      var targetId = btn.getAttribute("data-group-target");
+      var panel = container.querySelector("#" + targetId);
+      if (!panel) return;
+
+      var parentExpandPanel = btn.closest(".hqp-expand-panel");
+      if (!parentExpandPanel) return;
+
+      var siblingButtons = parentExpandPanel.querySelectorAll(".hqp-group-btn");
+      var siblingPanels = parentExpandPanel.querySelectorAll(".hqp-group-panel");
+      var isOpen = panel.classList.contains("open");
+
+      siblingButtons.forEach(function(otherBtn) {
+        otherBtn.classList.remove("active");
+      });
+
+      siblingPanels.forEach(function(otherPanel) {
+        otherPanel.classList.remove("open");
+      });
+
+      if (!isOpen) {
+        btn.classList.add("active");
+        panel.classList.add("open");
+      }
+    });
+  });
+var searchInput = container.querySelector("#hqp-board-search");
+var searchResults = container.querySelector("#hqp-board-results");
+
+function getSearchResults(query) {
+  var q = String(query || "").trim().toLowerCase();
+  if (!q) return [];
+
+  var results = [];
+
+  servicesData.forEach(function (card, cardIndex) {
+    (card.items || []).forEach(function (item, itemIndex) {
+      var title = String(item.title || "").trim();
+
+      var shortName = "";
+      var fullName = title;
+
+      var match = title.match(/^\(([^)]+)\)\s*(.*)$/);
+
+      if (match) {
+        shortName = String(match[1] || "").trim().toLowerCase();
+        fullName = String(match[2] || "").trim().toLowerCase();
+      } else {
+        fullName = title.toLowerCase();
+      }
+
+      var matchesShort = shortName && shortName.indexOf(q) !== -1;
+      var matchesFull = fullName.indexOf(q) !== -1;
+
+      if (matchesShort || matchesFull) {
+        results.push({
+          type: "board",
+          title: item.title,
+          category: card.title,
+          cardIndex: cardIndex,
+          itemIndex: itemIndex
+        });
+      }
+    });
+  });
+
+  return results;
+}
+
+function renderSearchResults() {
+  var results = getSearchResults(searchInput.value);
+
+  if (!results.length) {
+    searchResults.style.display = "none";
+    searchResults.innerHTML = "";
+    return;
+  }
+
+  searchResults.innerHTML = results.map(function (r, index) {
+    return '<button type="button" class="hqp-search-result" data-result-index="' + index + '">' +
+      escapeHtml(r.title) +
+      '<small>' + escapeHtml(r.category) + '</small>' +
+    '</button>';
+  }).join("");
+
+  searchResults.style.display = "block";
+
+  searchResults.querySelectorAll(".hqp-search-result").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var index = parseInt(btn.getAttribute("data-result-index"), 10);
+      jumpToSearchResult(results[index]);
+    });
+  });
+}
+
+function jumpToSearchResult(result) {
+  if (!result) return;
+
+  var expandBtn = container.querySelector('[data-target="hqp-common-expand-' + result.cardIndex + '"]');
+  var expandPanel = container.querySelector("#hqp-common-expand-" + result.cardIndex);
+
+  container.querySelectorAll(".hqp-expand-btn").forEach(function (btn) {
+    btn.classList.remove("active");
+  });
+
+  container.querySelectorAll(".hqp-expand-panel").forEach(function (panel) {
+    panel.classList.remove("open");
+  });
+
+  if (expandBtn && expandPanel) {
+    expandBtn.classList.add("active");
+    expandPanel.classList.add("open");
+  }
+
+  var targetEl;
+
+  if (result.type === "board") {
+    targetEl = container.querySelector("#hqp-board-" + result.cardIndex + "-" + result.itemIndex);
+  } else {
+    targetEl = expandBtn;
+  }
+
+  if (targetEl) {
+    targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    targetEl.classList.add("hqp-search-highlight");
+
+    setTimeout(function () {
+      targetEl.classList.remove("hqp-search-highlight");
+    }, 2600);
+  }
+
+  searchResults.style.display = "none";
+}
+
+
+if (searchInput) {
+  searchInput.addEventListener("input", renderSearchResults);
+
+  searchInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      var results = getSearchResults(searchInput.value);
+      if (results.length) {
+        jumpToSearchResult(results[0]);
+      }
+    }
+  });
+}
+
+document.addEventListener("click", function (e) {
+  if (e.target === searchInput || e.target.closest("#hqp-board-results")) return;
+
+  if (searchResults) {
+    searchResults.style.display = "none";
+  }
+});
+
+
+})();
+</script>

@@ -1,0 +1,703 @@
+<div id="hqp-sec-groups-webpart-legacy"></div>
+
+<script>
+(function () {
+  var container = document.getElementById("hqp-sec-groups-webpart-legacy");
+  if (!container) return;
+
+
+  /* ── notify(text, type) ──────────────────────────────────────────────────
+     The page's own message box, used instead of the browser's alert(). Built
+     from DOM nodes with inline styles so it needs no stylesheet of its own and
+     cannot collide with the host page. Closes on OK or Escape.
+     type: "info" (default) | "success" | "warn" | "error"                     */
+  function notify(text, type) {
+    var kind   = type || "info";
+    var colour = { info: "#1d3557", success: "#166534", warn: "#b45309", error: "#b91c1c" };
+    var title  = { info: "Notice", success: "Done",
+                   warn: "Check this first", error: "Something went wrong" };
+    var c = colour[kind] || colour.info;
+
+    var existing = document.getElementById("hqp-notify-overlay");
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    var ov = document.createElement("div");
+    ov.id = "hqp-notify-overlay";
+    ov.setAttribute("role", "alertdialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.style.cssText =
+      "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;" +
+      "align-items:center;justify-content:center;z-index:99999;padding:20px;";
+
+    var box = document.createElement("div");
+    box.style.cssText =
+      "background:#fff;width:min(560px,96vw);border-radius:8px;overflow:hidden;" +
+      "box-shadow:0 24px 64px rgba(0,0,0,.3);font-family:'Segoe UI', Arial, sans-serif;";
+
+    var head = document.createElement("div");
+    head.textContent = title[kind] || title.info;
+    head.style.cssText = "background:" + c + ";color:#fff;padding:13px 17px;font-size:15px;font-weight:700;";
+
+    var body = document.createElement("div");
+    body.textContent = String(text);
+    body.style.cssText =
+      "padding:18px 20px;font-size:14px;line-height:1.55;color:#1f2937;white-space:pre-line;";
+
+    var actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;padding:0 20px 18px;";
+
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = "OK";
+    ok.style.cssText =
+      "border:0;background:" + c + ";color:#fff;border-radius:7px;padding:8px 18px;" +
+      "cursor:pointer;font-size:13px;font-weight:600;";
+    ok.onfocus = function () { ok.style.outline = "2px solid #4ea8de"; ok.style.outlineOffset = "2px"; };
+    ok.onblur  = function () { ok.style.outline = "none"; };
+
+    function closeNotify() {
+      document.removeEventListener("keydown", onNotifyKey);
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function onNotifyKey(e) { if (e.key === "Escape" || e.keyCode === 27) closeNotify(); }
+    ok.onclick = closeNotify;
+    document.addEventListener("keydown", onNotifyKey);
+
+    actions.appendChild(ok);
+    box.appendChild(head); box.appendChild(body); box.appendChild(actions);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    ok.focus();
+  }
+
+  var LIST_TITLE = "Personnel Registry";
+  var allItems = [];
+
+  var views = [
+    {
+      key: "SecurityGroups",
+      title: "Security Groups",
+      exportName: "security-groups"
+    }
+  ];
+
+  function getWebUrl() {
+    if (window._spPageContextInfo && _spPageContextInfo.webAbsoluteUrl) {
+      return _spPageContextInfo.webAbsoluteUrl;
+    }
+    return location.origin;
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function normalize(value) {
+    return String(value || "").trim().toLowerCase();
+  }
+
+  function splitMultiValue(value) {
+    return String(value || "")
+      .split(";")
+      .map(function (v) { return v.trim(); })
+      .filter(Boolean);
+  }
+
+  function buildFullName(item) {
+    return [
+      item.FirstName,
+      item.MiddleName,
+      item.LastName,
+      item.SecondLastName
+    ].filter(Boolean).join(" ");
+  }
+
+  function uniqueSorted(list) {
+    var seen = {};
+    list.forEach(function (item) {
+      if (item) seen[item] = true;
+    });
+    return Object.keys(seen).sort(function (a, b) {
+      return a.localeCompare(b);
+    });
+  }
+
+  function csvEscape(value) {
+    var str = String(value == null ? "" : value);
+    if (/[",\n;]/.test(str)) {
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }
+
+  function populateSelect(selectEl, values, placeholder) {
+    if (!selectEl) return;
+    selectEl.innerHTML =
+      '<option value="">' + escapeHtml(placeholder) + '</option>' +
+      values.map(function (v) {
+        return '<option value="' + escapeHtml(v) + '">' + escapeHtml(v) + '</option>';
+      }).join("");
+  }
+
+  function renderShell() {
+    container.innerHTML = `
+      <style>
+        #hqp-sec-groups-webpart-legacy,
+        #hqp-sec-groups-webpart-legacy * {
+          box-sizing: border-box;
+          font-family:"Segoe UI", Arial, sans-serif;
+        }
+
+        #hqp-sec-groups-webpart-legacy {
+          width: 100%;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-section-block {
+          margin-bottom: 24px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-section-title {
+          font-size: 14px;
+          font-weight: 700;
+          margin: 0 0 15px 0;
+          border-left: 4px solid #4ea8de;
+          padding-left: 10px;
+          color: #1d3557;
+          letter-spacing: 0.5px;
+          text-transform: uppercase;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-card {
+          background: #fff;
+          padding: 25px;
+          border-radius: 8px;
+          border-top: 4px solid #1d3557;
+          box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-filters {
+          display: grid;
+          grid-template-columns: 1.2fr 1fr 1fr 1fr 1.2fr;
+          gap: 14px;
+          margin-bottom: 18px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-field {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-label {
+          font-size: 12px;
+          font-weight: 700;
+          color: #1d3557;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-input,
+        #hqp-sec-groups-webpart-legacy .hqp-select {
+          width: 100%;
+          border: 1px solid #cbd5e1;
+          border-radius: 4px;
+          padding: 10px 12px;
+          font-size: 14px;
+          color: #1f2937;
+          background: #fff;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-input:focus,
+        #hqp-sec-groups-webpart-legacy .hqp-select:focus {
+          outline: none;
+          border-color: #4ea8de;
+          box-shadow: 0 0 0 3px rgba(78, 168, 222, 0.15);
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-toolbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          margin-bottom: 18px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-btn-group {
+          display: flex;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-btn {
+          min-width: 120px;
+          background: #1d3557;
+          color: #fff;
+          padding: 10px 16px;
+          text-align: center;
+          border-radius: 4px;
+          text-decoration: none;
+          font-size: 12px;
+          transition: 0.2s;
+          border: none;
+          cursor: pointer;
+          font-weight: 700;
+          letter-spacing: 0.3px;
+          text-transform: uppercase;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-btn:hover {
+          background: #274c77;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-btn-secondary {
+          background: #6c757d;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-btn-secondary:hover {
+          background: #5a6268;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-result-count {
+          font-size: 13px;
+          color: #475569;
+          font-weight: 600;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-group-block {
+          margin-bottom: 18px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-group-title {
+          background: #1d3557;
+          color: #fff;
+          padding: 12px 14px;
+          border-radius: 6px;
+          font-size: 15px;
+          font-weight: 700;
+          margin-bottom: 10px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-table-wrap {
+          border: 1px solid #d9e1ea;
+          border-radius: 6px;
+          overflow-x: auto;
+          background: #fff;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-table {
+          width: 100%;
+          border-collapse: collapse;
+          table-layout: auto;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-table th,
+        #hqp-sec-groups-webpart-legacy .hqp-table td {
+          padding: 12px 10px;
+          text-align: left;
+          vertical-align: top;
+          border-bottom: 1px solid #e6edf3;
+          font-size: 13px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-table th {
+          color: #6b7280;
+          font-weight: 700;
+          background: #f8fafc;
+          text-transform: uppercase;
+          font-size: 11px;
+          letter-spacing: 0.4px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-name-main {
+          font-weight: 700;
+          color: #1f2937;
+          margin-bottom: 4px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-name-sub {
+          color: #64748b;
+          font-size: 11px;
+          line-height: 1.4;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-empty,
+        #hqp-sec-groups-webpart-legacy .hqp-error {
+          padding: 18px;
+          border-radius: 6px;
+          font-size: 14px;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-empty {
+          background: #f8fafc;
+          border: 1px solid #d9e1ea;
+          color: #475569;
+        }
+
+        #hqp-sec-groups-webpart-legacy .hqp-error {
+          background: #fff6f6;
+          border: 1px solid #f1b8b8;
+          color: #8b1e1e;
+        }
+
+        @media (max-width: 1100px) {
+          #hqp-sec-groups-webpart-legacy .hqp-filters {
+            grid-template-columns: repeat(2, 1fr);
+          }
+        }
+
+        @media (max-width: 680px) {
+          #hqp-sec-groups-webpart-legacy .hqp-filters {
+            grid-template-columns: 1fr;
+          }
+        }
+
+      /* Keyboard focus must stay visible. */
+      #hqp-sec-groups-webpart-legacy a:focus-visible, #hqp-sec-groups-webpart-legacy button:focus-visible, #hqp-sec-groups-webpart-legacy input:focus-visible,
+      #hqp-sec-groups-webpart-legacy select:focus-visible, #hqp-sec-groups-webpart-legacy textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+      </style>
+
+      ${views.map(function (view) {
+        return `
+          <div class="hqp-section-block" data-view="${escapeHtml(view.key)}">
+            <h3 class="hqp-section-title">${escapeHtml(view.title)}</h3>
+
+            <div class="hqp-card">
+              <div class="hqp-filters">
+                <div class="hqp-field">
+                  <label class="hqp-label">Search by Surname</label>
+                  <input type="text" class="hqp-input" data-role="search-surname" data-view-key="${escapeHtml(view.key)}" placeholder="Type surname...">
+                </div>
+
+                <div class="hqp-field">
+                  <label class="hqp-label">Division</label>
+                  <select class="hqp-select" data-role="filter-division" data-view-key="${escapeHtml(view.key)}"></select>
+                </div>
+
+                <div class="hqp-field">
+                  <label class="hqp-label">Branch</label>
+                  <select class="hqp-select" data-role="filter-branch" data-view-key="${escapeHtml(view.key)}"></select>
+                </div>
+
+                <div class="hqp-field">
+                  <label class="hqp-label">Primary Duty</label>
+                  <select class="hqp-select" data-role="filter-duty" data-view-key="${escapeHtml(view.key)}"></select>
+                </div>
+
+                <div class="hqp-field">
+                  <label class="hqp-label">${escapeHtml(view.title.slice(0, -1) || view.title)}</label>
+                  <select class="hqp-select" data-role="filter-group" data-view-key="${escapeHtml(view.key)}"></select>
+                </div>
+              </div>
+
+              <div class="hqp-toolbar">
+                <div class="hqp-btn-group">
+                  <button type="button" class="hqp-btn hqp-btn-secondary" data-role="clear-filters" data-view-key="${escapeHtml(view.key)}">Clear Filters</button>
+                  <button type="button" class="hqp-btn" data-role="export-excel" data-view-key="${escapeHtml(view.key)}">Export Excel</button>
+                </div>
+
+                <div class="hqp-result-count" data-role="result-count" data-view-key="${escapeHtml(view.key)}">0 result(s)</div>
+              </div>
+
+              <div data-role="content" data-view-key="${escapeHtml(view.key)}">
+                <div class="hqp-empty">Loading ${escapeHtml(view.title)}...</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    `;
+  }
+
+  function loadItems() {
+    var url = getWebUrl() +
+      "/_api/web/lists/getbytitle('" + encodeURIComponent(LIST_TITLE).replace(/'/g, "%27") + "')" +
+      "/items?$select=Id,Title,FirstName,MiddleName,LastName,SecondLastName,RankCode,RankOrder,Division,Branch,PrimaryDutyShort,ExtraDuties,SecurityGroups,DistributionLists,FunctionalMailboxes,ExerciseEmail,DisplayName,IsActive&$top=5000";
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          var data = JSON.parse(xhr.responseText);
+          allItems = (data.d && data.d.results) ? data.d.results : [];
+          initializeAllViews();
+        } catch (e) {
+          renderAllErrors("Failed to parse Personnel Registry response.");
+        }
+      } else {
+        renderAllErrors("Failed to load Personnel Registry items.");
+      }
+    };
+
+    xhr.onerror = function () {
+      renderAllErrors("Network error while loading Personnel Registry.");
+    };
+
+    xhr.send();
+  }
+
+  function renderAllErrors(message) {
+    views.forEach(function (view) {
+      var content = container.querySelector('[data-role="content"][data-view-key="' + view.key + '"]');
+      if (content) {
+        content.innerHTML = '<div class="hqp-error">' + escapeHtml(message) + '</div>';
+      }
+    });
+  }
+
+  function initializeAllViews() {
+    views.forEach(function (view) {
+      initializeFiltersForView(view);
+      renderView(view);
+    });
+  }
+
+  function initializeFiltersForView(view) {
+    var divisions = uniqueSorted(allItems.map(function (item) { return item.Division || ""; }).filter(Boolean));
+    var branches = uniqueSorted(allItems.map(function (item) { return item.Branch || ""; }).filter(Boolean));
+    var duties = uniqueSorted(allItems.map(function (item) { return item.PrimaryDutyShort || ""; }).filter(Boolean));
+
+    var values = [];
+    allItems.forEach(function (item) {
+      values = values.concat(splitMultiValue(item[view.key]));
+    });
+    values = uniqueSorted(values);
+
+    populateSelect(container.querySelector('[data-role="filter-division"][data-view-key="' + view.key + '"]'), divisions, "All Divisions");
+    populateSelect(container.querySelector('[data-role="filter-branch"][data-view-key="' + view.key + '"]'), branches, "All Branches");
+    populateSelect(container.querySelector('[data-role="filter-duty"][data-view-key="' + view.key + '"]'), duties, "All Primary Duties");
+    populateSelect(container.querySelector('[data-role="filter-group"][data-view-key="' + view.key + '"]'), values, "All " + view.title);
+  }
+
+  function getFilteredRows(view) {
+    var surnameSearch = normalize(container.querySelector('[data-role="search-surname"][data-view-key="' + view.key + '"]').value);
+    var division = container.querySelector('[data-role="filter-division"][data-view-key="' + view.key + '"]').value;
+    var branch = container.querySelector('[data-role="filter-branch"][data-view-key="' + view.key + '"]').value;
+    var duty = container.querySelector('[data-role="filter-duty"][data-view-key="' + view.key + '"]').value;
+    var selectedGroup = container.querySelector('[data-role="filter-group"][data-view-key="' + view.key + '"]').value;
+
+    var rows = [];
+
+    allItems.forEach(function (item) {
+      var isActive = item.IsActive !== false && item.IsActive !== 0;
+      if (!isActive) return;
+
+      var lastNames = [item.LastName, item.SecondLastName].filter(Boolean).join(" ");
+      if (surnameSearch && normalize(lastNames).indexOf(surnameSearch) === -1) return;
+      if (division && item.Division !== division) return;
+      if (branch && item.Branch !== branch) return;
+      if (duty && item.PrimaryDutyShort !== duty) return;
+
+      var memberships = splitMultiValue(item[view.key]);
+      memberships.forEach(function (membership) {
+        if (selectedGroup && membership !== selectedGroup) return;
+
+        rows.push({
+          groupName: membership,
+          item: item
+        });
+      });
+    });
+
+    rows.sort(function (a, b) {
+      if (a.groupName !== b.groupName) return a.groupName.localeCompare(b.groupName);
+
+      var divA = a.item.Division || "";
+      var divB = b.item.Division || "";
+      if (divA !== divB) return divA.localeCompare(divB);
+
+      var branchA = a.item.Branch || "";
+      var branchB = b.item.Branch || "";
+      if (branchA !== branchB) return branchA.localeCompare(branchB);
+
+      var rankA = Number(a.item.RankOrder || 0);
+      var rankB = Number(b.item.RankOrder || 0);
+      if (rankA !== rankB) return rankB - rankA;
+
+      var lastA = a.item.LastName || "";
+      var lastB = b.item.LastName || "";
+      return lastA.localeCompare(lastB);
+    });
+
+    return rows;
+  }
+
+  function renderView(view) {
+    var rows = getFilteredRows(view);
+    var content = container.querySelector('[data-role="content"][data-view-key="' + view.key + '"]');
+    var countBox = container.querySelector('[data-role="result-count"][data-view-key="' + view.key + '"]');
+    if (!content) return;
+
+    if (countBox) countBox.textContent = rows.length + " result(s)";
+
+    if (!rows.length) {
+      content.innerHTML = '<div class="hqp-empty">No records match the selected filters.</div>';
+      return;
+    }
+
+    var grouped = {};
+    rows.forEach(function (row) {
+      if (!grouped[row.groupName]) grouped[row.groupName] = [];
+      grouped[row.groupName].push(row.item);
+    });
+
+    var groupNames = Object.keys(grouped).sort(function (a, b) {
+      return a.localeCompare(b);
+    });
+
+    content.innerHTML = groupNames.map(function (groupName) {
+      return `
+        <div class="hqp-group-block">
+          <div class="hqp-group-title">${escapeHtml(groupName)}</div>
+
+          <div class="hqp-table-wrap">
+            <table class="hqp-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Rank</th>
+                  <th>Division</th>
+                  <th>Branch</th>
+                  <th>Primary Duty</th>
+                  <th>Phone (U)</th>
+                  <th>E-mail</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${grouped[groupName].map(function (item) {
+                  return `
+                    <tr>
+                      <td>
+                        <div class="hqp-name-main">${escapeHtml(buildFullName(item))}</div>
+                        <div class="hqp-name-sub">${escapeHtml(item.DisplayName || "")}</div>
+                      </td>
+                      <td>${escapeHtml(item.RankCode || "")}</td>
+                      <td>${escapeHtml(item.Division || "")}</td>
+                      <td>${escapeHtml(item.Branch || "")}</td>
+                      <td>${escapeHtml(item.PrimaryDutyShort || "")}</td>
+                      <td>${escapeHtml(item.PhoneUnclassified || "")}</td>
+                      <td>${escapeHtml(item.ExerciseEmail || "")}</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function exportViewToCsv(view) {
+    var rows = getFilteredRows(view);
+
+    if (!rows.length) {
+      notify("No records available for export.", "warn");
+      return;
+    }
+
+    var csvRows = [];
+    csvRows.push([
+      "Group",
+      "Full Name",
+      "Display Name",
+      "Rank",
+      "Division",
+      "Branch",
+      "Primary Duty",
+      "Extra Duties",
+      "Phone Unclassified",
+      "Phone Classified",
+      "Exercise Email"
+    ].join(","));
+
+    rows.forEach(function (row) {
+      var item = row.item;
+      csvRows.push([
+        csvEscape(row.groupName),
+        csvEscape(buildFullName(item)),
+        csvEscape(item.DisplayName || ""),
+        csvEscape(item.RankCode || ""),
+        csvEscape(item.Division || ""),
+        csvEscape(item.Branch || ""),
+        csvEscape(item.PrimaryDutyShort || ""),
+        csvEscape(item.ExtraDuties || ""),
+        csvEscape(item.PhoneUnclassified || ""),
+        csvEscape(item.PhoneClassified || ""),
+        csvEscape(item.ExerciseEmail || "")
+      ].join(","));
+    });
+
+    var blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    var datePart = new Date().toISOString().slice(0, 10);
+
+    a.href = url;
+    a.download = view.exportName + "-" + datePart + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  function bindEvents() {
+    views.forEach(function (view) {
+      [
+        '[data-role="search-surname"][data-view-key="' + view.key + '"]',
+        '[data-role="filter-division"][data-view-key="' + view.key + '"]',
+        '[data-role="filter-branch"][data-view-key="' + view.key + '"]',
+        '[data-role="filter-duty"][data-view-key="' + view.key + '"]',
+        '[data-role="filter-group"][data-view-key="' + view.key + '"]'
+      ].forEach(function (selector) {
+        var el = container.querySelector(selector);
+        if (!el) return;
+
+        el.addEventListener("input", function () {
+          renderView(view);
+        });
+        el.addEventListener("change", function () {
+          renderView(view);
+        });
+      });
+
+      var clearBtn = container.querySelector('[data-role="clear-filters"][data-view-key="' + view.key + '"]');
+      if (clearBtn) {
+        clearBtn.addEventListener("click", function () {
+          container.querySelector('[data-role="search-surname"][data-view-key="' + view.key + '"]').value = "";
+          container.querySelector('[data-role="filter-division"][data-view-key="' + view.key + '"]').value = "";
+          container.querySelector('[data-role="filter-branch"][data-view-key="' + view.key + '"]').value = "";
+          container.querySelector('[data-role="filter-duty"][data-view-key="' + view.key + '"]').value = "";
+          container.querySelector('[data-role="filter-group"][data-view-key="' + view.key + '"]').value = "";
+          renderView(view);
+        });
+      }
+
+      var exportBtn = container.querySelector('[data-role="export-excel"][data-view-key="' + view.key + '"]');
+      if (exportBtn) {
+        exportBtn.addEventListener("click", function () {
+          exportViewToCsv(view);
+        });
+      }
+    });
+  }
+
+  renderShell();
+  bindEvents();
+  loadItems();
+})();
+</script>

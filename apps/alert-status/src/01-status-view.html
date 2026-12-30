@@ -1,0 +1,515 @@
+<div id="hqp-alert-view-webpart"></div>
+
+<script>
+(function(){
+
+var AREA_LIST = "AreaStatus";
+var DRESS_LIST = "DressCodeReference";
+
+var FIELD_AREA = "AreaCode";
+var FIELD_STATUS = "AlertStatus";
+var FIELD_DRESS = "DressCode";
+var FIELD_NOTES = "Notes";
+var FIELD_DETAILS = "Details";
+
+var FIELD_DRESS_LEVEL = "DressCodeLevel";
+var FIELD_CONTEXT = "Context";
+var FIELD_CATEGORY = "Category";
+var FIELD_INSTRUCTION = "Instruction";
+
+var container = document.getElementById("hqp-alert-view-webpart");
+if(!container) return;
+
+var areaItems = [];
+var dressItems = [];
+
+function web(){
+  return _spPageContextInfo.webAbsoluteUrl;
+}
+
+function escapeHtml(v){
+  if(v === null || v === undefined) return "";
+  return String(v)
+    .replace(/&/g,"&amp;")
+    .replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;")
+    .replace(/'/g,"&#039;");
+}
+
+function apiGet(url){
+  return new Promise(function(resolve,reject){
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("Accept", "application/json;odata=verbose");
+
+    xhr.onload = function(){
+      if(xhr.status >= 200 && xhr.status < 300){
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        reject(xhr.responseText);
+      }
+    };
+
+    xhr.onerror = function(){
+      reject("Network error");
+    };
+
+    xhr.send();
+  });
+}
+
+function statusColor(status){
+  if(status === "ALPHA / LOW") return "#2e7d32";
+  if(status === "BRAVO / MEDIUM") return "#e6b800";
+  if(status === "CHARLIE / SIGNIFICANT") return "#d97706";
+  if(status === "DELTA / HIGH") return "#c62828";
+  return "#999999";
+}
+
+function dressColor(code){
+  code = String(code || "");
+  if(code === "0") return "#607d8b";
+  if(code === "1") return "#1976d2";
+  if(code === "2") return "#d97706";
+  if(code === "3") return "#c62828";
+  return "#999999";
+}
+
+function getAreaName(item){
+  return item[FIELD_AREA] || item.Title || "UNKNOWN AREA";
+}
+
+function sortAreas(a,b){
+  return getAreaName(a).localeCompare(getAreaName(b), undefined, { numeric:true });
+}
+
+function loadAreas(){
+  var url = web() +
+    "/_api/web/lists/getbytitle('" + AREA_LIST + "')/items" +
+    "?$select=Id,Title," +
+    FIELD_AREA + "," +
+    FIELD_STATUS + "," +
+    FIELD_DRESS + "," +
+    FIELD_NOTES + "," +
+    FIELD_DETAILS +
+    "&$top=5000";
+
+  return apiGet(url).then(function(data){
+    areaItems = data.d.results.sort(sortAreas);
+  });
+}
+
+function loadDress(){
+  var url = web() +
+    "/_api/web/lists/getbytitle('" + DRESS_LIST + "')/items" +
+    "?$select=Id,Title," +
+    FIELD_DRESS_LEVEL + "," +
+    FIELD_CONTEXT + "," +
+    FIELD_CATEGORY + "," +
+    FIELD_INSTRUCTION +
+    "&$top=5000";
+
+  return apiGet(url).then(function(data){
+    dressItems = data.d.results;
+  });
+}
+
+function dressDetailsHtml(level){
+  level = String(level || "");
+
+  var rows = dressItems.filter(function(x){
+    return String(x[FIELD_DRESS_LEVEL]) === level;
+  });
+
+  if(rows.length === 0){
+    return "<div class='hqp-asv-empty'>No dress code details found for level " + escapeHtml(level) + ".</div>";
+  }
+
+  var groups = {};
+
+  rows.forEach(function(row){
+    var context = row[FIELD_CONTEXT] || "General";
+    if(!groups[context]) groups[context] = [];
+    groups[context].push(row);
+  });
+
+  var html = "";
+
+  Object.keys(groups).forEach(function(context){
+    html += "<div class='hqp-asv-context'>";
+    html += "<div class='hqp-asv-context-title'>" + escapeHtml(context) + "</div>";
+    html += "<table class='hqp-asv-detail-table'><tbody>";
+
+    groups[context].forEach(function(row){
+      html += "<tr>";
+      html += "<td>" + escapeHtml(row[FIELD_CATEGORY]) + "</td>";
+      html += "<td>" + escapeHtml(row[FIELD_INSTRUCTION]) + "</td>";
+      html += "</tr>";
+    });
+
+    html += "</tbody></table>";
+    html += "</div>";
+  });
+
+  return html;
+}
+
+function render(){
+  var html = `
+<style>
+#hqp-alert-view-webpart{
+  font-family:"Segoe UI", Arial, sans-serif;
+  color:#1d3557;
+}
+
+#hqp-alert-view-webpart .hqp-asv-title{
+  font-size:14px;
+  font-weight:700;
+  border-left:4px solid #4ea8de;
+  padding-left:10px;
+  margin-bottom:15px;
+  color:#1d3557;
+  letter-spacing:.5px;
+}
+
+#hqp-alert-view-webpart .hqp-asv-card{
+  background:white;
+  padding:25px;
+  border-radius:8px;
+  border-top:4px solid #1d3557;
+  box-shadow:0 8px 20px rgba(0,0,0,0.06);
+}
+
+#hqp-alert-view-webpart .hqp-asv-grid{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(140px,1fr));
+  gap:12px;
+}
+
+@media(max-width:900px){
+  #hqp-alert-view-webpart .hqp-asv-grid{
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  }
+}
+
+#hqp-alert-view-webpart .hqp-asv-area-card{
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-left:7px solid #999;
+  border-radius:8px;
+  padding:14px;
+  cursor:pointer;
+  text-align:left;
+  width:100%;
+  box-sizing:border-box;
+  box-shadow:0 5px 14px rgba(0,0,0,.05);
+  transition:.15s ease;
+}
+
+#hqp-alert-view-webpart .hqp-asv-area-card:hover{
+  transform:translateY(-2px);
+  box-shadow:0 10px 22px rgba(0,0,0,.09);
+}
+
+#hqp-alert-view-webpart .hqp-asv-area-name{
+  font-size:19px;
+  font-weight:800;
+  color:#1d3557;
+}
+
+#hqp-alert-view-webpart .hqp-asv-status{
+  margin-top:8px;
+  font-size:12px;
+  font-weight:800;
+  text-transform:uppercase;
+}
+
+#hqp-alert-view-webpart .hqp-asv-row{
+  margin-top:12px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+#hqp-alert-view-webpart .hqp-asv-label{
+  font-size:11px;
+  color:#64748b;
+  font-weight:800;
+  text-transform:uppercase;
+}
+
+#hqp-alert-view-webpart .hqp-asv-dress{
+  color:white;
+  border-radius:999px;
+  min-width:34px;
+  padding:4px 10px;
+  text-align:center;
+  font-size:18px;
+  font-weight:900;
+}
+
+#hqp-alert-view-webpart .hqp-asv-note{
+  margin-top:10px;
+  font-size:12px;
+  color:#64748b;
+  line-height:1.35;
+}
+
+#hqp-asv-modal{
+  position:fixed;
+  top:0;
+  left:0;
+  right:0;
+  bottom:0;
+  background:rgba(0,0,0,0.45);
+  display:none;
+  align-items:center;
+  justify-content:center;
+  z-index:99999;
+  padding:18px;
+}
+
+#hqp-asv-modal .hqp-asv-modal-box{
+  background:white;
+  width:min(850px,96vw);
+  max-height:88vh;
+  overflow:auto;
+  border-radius:8px;
+  box-shadow:0 30px 80px rgba(0,0,0,.35);
+}
+
+#hqp-asv-modal .hqp-asv-modal-head{
+  background:#1d3557;
+  color:white;
+  padding:18px 20px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+}
+
+#hqp-asv-modal .hqp-asv-modal-title{
+  font-size:20px;
+  font-weight:900;
+}
+
+#hqp-asv-modal .hqp-asv-close{
+  border:0;
+  background:#2d4b73;
+  color:white;
+  border-radius:6px;
+  padding:8px 11px;
+  cursor:pointer;
+  font-weight:900;
+}
+
+#hqp-asv-modal .hqp-asv-body{
+  padding:20px;
+}
+
+#hqp-asv-modal .hqp-asv-summary{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:10px;
+  margin-bottom:16px;
+}
+
+#hqp-asv-modal .hqp-asv-box{
+  border:1px solid #e5e7eb;
+  border-radius:8px;
+  padding:12px;
+  background:#f8fafc;
+}
+
+#hqp-asv-modal .hqp-asv-box-title{
+  font-size:11px;
+  font-weight:900;
+  color:#64748b;
+  text-transform:uppercase;
+  margin-bottom:5px;
+}
+
+#hqp-asv-modal .hqp-asv-box-value{
+  font-size:16px;
+  font-weight:900;
+}
+
+#hqp-asv-modal .hqp-asv-section-title{
+  margin-top:16px;
+  margin-bottom:8px;
+  font-size:14px;
+  font-weight:900;
+  color:#1d3557;
+  border-left:4px solid #4ea8de;
+  padding-left:9px;
+  text-transform:uppercase;
+}
+
+#hqp-asv-modal .hqp-asv-textbox{
+  border:1px solid #e5e7eb;
+  border-radius:8px;
+  background:#f8fafc;
+  padding:12px;
+  font-size:13px;
+  color:#334155;
+  white-space:pre-wrap;
+}
+
+#hqp-asv-modal .hqp-asv-context{
+  margin-top:12px;
+  border:1px solid #e5e7eb;
+  border-radius:8px;
+  overflow:hidden;
+}
+
+#hqp-asv-modal .hqp-asv-context-title{
+  background:#1d3557;
+  color:white;
+  font-size:13px;
+  font-weight:900;
+  padding:9px 12px;
+  text-transform:uppercase;
+}
+
+#hqp-asv-modal .hqp-asv-detail-table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:13px;
+}
+
+#hqp-asv-modal .hqp-asv-detail-table td{
+  border-bottom:1px solid #e5e7eb;
+  padding:10px;
+  vertical-align:top;
+}
+
+#hqp-asv-modal .hqp-asv-detail-table td:first-child{
+  width:240px;
+  font-weight:900;
+  color:#334155;
+  background:#f8fafc;
+}
+
+#hqp-asv-modal .hqp-asv-empty{
+  border:1px dashed #cbd5e1;
+  border-radius:8px;
+  padding:12px;
+  color:#64748b;
+  background:#f8fafc;
+}
+
+      #hqp-alert-view-webpart a:focus-visible,
+      #hqp-alert-view-webpart button:focus-visible,
+      #hqp-alert-view-webpart input:focus-visible,
+      #hqp-alert-view-webpart select:focus-visible,
+      #hqp-alert-view-webpart textarea:focus-visible {
+        outline: 2px solid #4ea8de;
+        outline-offset: 2px;
+      }
+    </style>
+`;
+
+  html += "<div class='hqp-asv-title'>ALERT STATUS</div>";
+  html += "<div class='hqp-asv-card'>";
+  html += "<div class='hqp-asv-grid'>";
+
+  areaItems.forEach(function(item){
+    var area = getAreaName(item);
+    var status = item[FIELD_STATUS] || "";
+    var dress = item[FIELD_DRESS] || "";
+    var notes = item[FIELD_NOTES] || "";
+
+    html += "<button type='button' class='hqp-asv-area-card' onclick='event.preventDefault(); event.stopPropagation(); hqpAsvOpen(" + item.Id + "); return false;' style='border-left-color:" + statusColor(status) + "'>";
+    html += "<div class='hqp-asv-area-name'>" + escapeHtml(area) + "</div>";
+    html += "<div class='hqp-asv-status' style='color:" + statusColor(status) + "'>" + escapeHtml(status) + "</div>";
+    html += "<div class='hqp-asv-row'>";
+    html += "<span class='hqp-asv-label'>Dress Code</span>";
+    html += "<span class='hqp-asv-dress' style='background:" + dressColor(dress) + "'>" + escapeHtml(dress) + "</span>";
+    html += "</div>";
+    if(notes) html += "<div class='hqp-asv-note'>" + escapeHtml(notes) + "</div>";
+    html += "</button>";
+  });
+
+  html += "</div>";
+  html += "</div>";
+
+  html += `
+<div id="hqp-asv-modal">
+  <div class="hqp-asv-modal-box">
+    <div class="hqp-asv-modal-head">
+      <div id="hqp-asv-modal-title" class="hqp-asv-modal-title"></div>
+      <button type="button" class="hqp-asv-close" onclick="event.preventDefault(); event.stopPropagation(); hqpAsvClose(); return false;">X</button>
+    </div>
+    <div id="hqp-asv-modal-body" class="hqp-asv-body"></div>
+  </div>
+</div>
+`;
+
+  container.innerHTML = html;
+}
+
+window.hqpAsvOpen = function(id){
+  var item = areaItems.find(function(x){ return x.Id === id; });
+  if(!item) return false;
+
+  var area = getAreaName(item);
+  var status = item[FIELD_STATUS] || "";
+  var dress = item[FIELD_DRESS] || "";
+  var notes = item[FIELD_NOTES] || "";
+  var details = item[FIELD_DETAILS] || "";
+
+  document.getElementById("hqp-asv-modal-title").innerHTML = escapeHtml(area);
+
+  var html = "";
+
+  html += "<div class='hqp-asv-summary'>";
+  html += "<div class='hqp-asv-box'><div class='hqp-asv-box-title'>Alert Status</div><div class='hqp-asv-box-value' style='color:" + statusColor(status) + "'>" + escapeHtml(status) + "</div></div>";
+  html += "<div class='hqp-asv-box'><div class='hqp-asv-box-title'>Dress Code</div><div class='hqp-asv-box-value' style='color:" + dressColor(dress) + "'>" + escapeHtml(dress) + "</div></div>";
+  html += "<div class='hqp-asv-box'><div class='hqp-asv-box-title'>Area</div><div class='hqp-asv-box-value'>" + escapeHtml(area) + "</div></div>";
+  html += "</div>";
+
+  if(notes){
+    html += "<div class='hqp-asv-section-title'>Notes</div>";
+    html += "<div class='hqp-asv-textbox'>" + escapeHtml(notes) + "</div>";
+  }
+
+  if(details){
+    html += "<div class='hqp-asv-section-title'>Area Details</div>";
+    html += "<div class='hqp-asv-textbox'>" + escapeHtml(details) + "</div>";
+  }
+
+  html += "<div class='hqp-asv-section-title'>Dress Code Instructions</div>";
+  html += dressDetailsHtml(dress);
+
+  document.getElementById("hqp-asv-modal-body").innerHTML = html;
+  document.getElementById("hqp-asv-modal").style.display = "flex";
+
+  return false;
+};
+
+window.hqpAsvClose = function(){
+  var modal = document.getElementById("hqp-asv-modal");
+  if(modal) modal.style.display = "none";
+  return false;
+};
+
+function init(){
+  container.innerHTML = "<div style='font-family:Segoe UI, Arial, sans-serif;padding:12px;'>Loading alert status...</div>";
+
+  Promise.all([loadAreas(), loadDress()])
+    .then(render)
+    .catch(function(err){
+      container.innerHTML =
+        "<div style='font-family:Segoe UI, Arial, sans-serif;color:#b91c1c;background:#fff1f2;border:1px solid #fecaca;padding:12px;border-radius:8px;'>" +
+        "<b>Alert Status view failed.</b><br>Check list names, internal column names and permissions.<pre style='white-space:pre-wrap'>" +
+        escapeHtml(String(err)) +
+        "</pre></div>";
+    });
+}
+
+init();
+
+})();
+</script>
